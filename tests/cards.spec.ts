@@ -126,6 +126,9 @@ const ticket: Ticket = { id: 'ticket-1', title: 'Inspect failing check', decisio
   origin: { triggerId: 'request-1', triggerIds: ['request-1'] },
   execution: { name: 'ticket-1', directory: '/worktrees/ticket-1', assignment: 'Inspect the check.' },
   follows: [{ thread: 'github:42', own: true }] }
+it('reads a GitCode MR number from a gitcode thread follow', () => {
+  expect(ticketCard({ ...ticket, follows: [{ thread: 'gitcode:mr:7', own: true }] })).toMatchObject({ pr_number: 7 })
+})
 it('shows a trigger and a ticket as cards with a short preview and references to their bodies', () => {
   const card = triggerCard(trigger, { fanout: ['ticket-1'], evalId: 'e1', decisionId: 'd1', at: '' })
   expect(card).toEqual({ trigger_id: 'request-1', source: 'github', actor: 'alice', thread: 'github:42', human: true, at: '2026-09-09T00:00:00Z',

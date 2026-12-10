@@ -34,6 +34,7 @@ import type { LinkTarget } from './views/records.ts'
 import { candidateCard, repliedTo, sourceLink, type LinkHost } from './links.ts'
 import { eventNotice, followupNotice } from './notices.ts'
 import { pullEndNotices } from '../sources/github-pull.ts'
+import { pullEndNotices as gitcodePullEndNotices } from '../sources/gitcode-pull.ts'
 import { HealthBoard } from '../infra/health.ts'
 import { Outbox } from './outbox.ts'
 import { Passes } from './passes.ts'
@@ -148,8 +149,12 @@ export class Runtime extends Service implements SourceHost {
           const ended = event.type === 'ticket.ended' ? store.tickets.get(event.data.ticketId) : undefined
           if (ended && setup.configured()) {
             const request = store.triggers.get(ended.origin.triggerId)?.text ?? ''
-            const repository = setup.deployment.github?.repository
-            if (repository) for (const message of pullEndNotices(ended, request, repository)) outbox.send(message)
+            const origin = store.triggers.get(ended.origin.triggerId)?.source
+            const repository = origin === 'gitcode' ? setup.deployment.gitcode?.repository : setup.deployment.github?.repository
+            if (repository) {
+              const notices = origin === 'gitcode' ? gitcodePullEndNotices(ended, request, repository) : pullEndNotices(ended, request, repository)
+              for (const message of notices) outbox.send(message)
+            }
           }
         } })
       // Update the `evals` health entry on every pass if an evaluation failed as unavailable within the last hour.
@@ -162,6 +167,7 @@ export class Runtime extends Service implements SourceHost {
         sourceProblem: kind => setup.sourceProblem(kind as 'github' | 'gitcode' | 'feishu'), get feishuProblem() { return setup.feishuProblem }, receive: trigger => passes.receive(trigger) }
       this.toolHost = { context: ctx, engine, store, prompts, sessions, settings: this.settings, assessor, resources,
         get github() { return runtime.context({ kind: 'github', health: ['github'] }) },
+        get gitcode() { return runtime.context({ kind: 'gitcode', health: ['gitcode'] }) },
         requestPass: () => { passes.request() }, sendReplies: () => outbox.sent(),
         quietly: run => { this.quiet++; try { return run() } finally { this.quiet-- } } }
       this.ready = this.initialize()
@@ -183,7 +189,8 @@ export class Runtime extends Service implements SourceHost {
   get feishuProblem(): SetupProblem | undefined { return this.setup.feishuProblem }
   links(): LinkTarget {
     const resolved = this.setup.configured() ? this.setup.deployment : undefined
-    const links = resolved ? { ...(resolved.github ? { github: resolved.github } : {}), ...(resolved.feishu ? { feishu: resolved.feishu } : {}) } : {}
+    const links = resolved ? { ...(resolved.github ? { github: resolved.github } : {}), ...(resolved.gitcode ? { gitcode: resolved.gitcode } : {}),
+      ...(resolved.feishu ? { feishu: resolved.feishu } : {}) } : {}
     return channel => this.sources.link(channel, links)
   }
   ticketEnvironment(ticket: Ticket): Variable[] {
