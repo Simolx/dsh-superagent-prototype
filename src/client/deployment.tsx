@@ -63,7 +63,9 @@ export function DeploymentPage({ setup, form, accounts: showAccounts }: { setup:
       </div>}
       {showAccounts && <Section title={t('deploymentDerived')} hint={t('deploymentDerivedHint')}>
         <KeyValues rows={[[t('deploymentRepository'), accounts?.github?.repository ?? '—'],
-          [t('deploymentAgent'), accounts?.github ? `@${accounts.github.agent}` : '—'], [t('deploymentFeishu'), feishu]]} />
+          [t('deploymentAgent'), accounts?.github ? `@${accounts.github.agent}` : '—'],
+          [t('deploymentGitcode'), accounts?.gitcode ? `${accounts.gitcode.repository} · @${accounts.gitcode.agent}${accounts.gitcode.fork ? ` · fork ${accounts.gitcode.fork}` : ''}` : '—'],
+          [t('deploymentFeishu'), feishu]]} />
         <Hint>{t('deploymentAccountsWhere')}</Hint>
       </Section>}
       <Section title={t('deploymentMachine')}>
