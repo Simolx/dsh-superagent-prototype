@@ -32,6 +32,16 @@ describe('worker shims', () => {
     const { stdout } = await exec('gh', ['api', 'user'], { env: { PATH: path }, timeout: 10_000 })
     expect(JSON.parse(stdout)).toEqual({ login: 'agent-bot', config: `${dir}/agent-config`, path: [join(dir, 'venv'), join(dir, 'real'), '/usr/bin', '/bin'].join(':') })
   })
+  it('writes only the GitCode shim and credential helper when GitHub is absent', async () => {
+    const deployment = testDeployment({ stateDir: dir, github: undefined, feishu: undefined,
+      gitcode: { repository: 'acme/widgets', fork: 'agent/widgets', cli: '/bin/true', login: 'agent', noreply: '' } })
+    await writeEnvironment(deployment, [])
+    const bin = workerBin(dir)
+    expect(readdirSync(bin).sort()).toEqual(['gitcode', 'lark-cli'])
+    const config = readFileSync(workerGitConfig(dir), 'utf8')
+    expect(config).toContain('[credential "https://gitcode.com"]')
+    expect(config).not.toContain('[credential "https://github.com"]')
+  })
   it('make `lark-cli` fail without a Feishu bot and each blocked command fail with the agent\'s login', async () => {
     await writeEnvironment(testDeployment({ stateDir: dir, feishu: undefined }), ['personal-gh'])
     const bin = workerBin(dir)
