@@ -114,8 +114,6 @@ export async function resolveGithub(machine: Machine, github: unknown, probe: Pr
   if (access.push !== true) throw new SetupError('repositoryReadOnly', { account: agent.login, repository })
   return { repository, cli, login: agent.login, noreply: `${agent.id}+${agent.login}@users.noreply.github.com` }
 }
-/** GitHub-only compatibility alias during the transition to optional deployment blocks. */
-export const resolveDeployment = resolveGithub
 /** The resolved GitHub account block; throws when a GitHub Source is active without one. */
 export function githubOf(deployment: Pick<Deployment, 'github'>): GithubDeployment {
   if (!deployment.github) throw new Error('The GitHub Source is configured without a GitHub account')

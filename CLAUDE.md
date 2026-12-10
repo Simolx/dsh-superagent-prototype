@@ -28,7 +28,7 @@ scripts/dsh-superagent start|stop|restart|status [--profile superagent] [--url .
 
 ## What this repository is
 
-A DSH (DeepSeek Harness) bundle: a proactive agent for one GitHub repository (optionally Feishu). A Source turns external events into Triggers; Eval (a deterministic gate plus a model assessment) decides whether they authorize work; an accepted Trigger becomes a Ticket with a Mandate; an Assignment hands the Ticket to an Executor that runs a DSH Session in its own directory and reports back through the Source's Channel. A React panel shows what needs a person.
+A DSH (DeepSeek Harness) bundle: a proactive agent for one GitHub or GitCode repository (optionally Feishu). A Source turns external events into Triggers; Eval (a deterministic gate plus a model assessment) decides whether they authorize work; an accepted Trigger becomes a Ticket with a Mandate; an Assignment hands the Ticket to an Executor that runs a DSH Session in its own directory and reports back through the Source's Channel. A React panel shows what needs a person.
 
 The concepts and their exact rules are in `docs/001-domain.md`; the implementation map is `docs/007-architecture.md` (module and test tables). The numbered docs are meant to be read in order, and the tests enforce that ordering.
 
