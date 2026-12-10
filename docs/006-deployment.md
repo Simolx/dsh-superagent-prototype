@@ -21,8 +21,8 @@ Both presets run with `danger-full-access` as the operator's OS user and read me
 ## Prerequisites
 
 - Node.js 22.19+ or 24+, pnpm, git 2.32+, Python 3.8+ and tmux
-- GitHub CLI (`gh`) 2.48 or later. Source CLI fields must point to `gh` or `lark-cli` wrappers; the host relies on their subcommands and output formats.
-- A repository on github.com; GitHub Enterprise Server is not supported. To create a checkout per Ticket, keep a local clone from which the prepare command can add worktrees. Install `git-lfs` if that repository uses Git LFS.
+- GitHub CLI (`gh`) 2.48 or later for a GitHub Source, and/or GitCode CLI (`gitcode`) for a GitCode Source. Source CLI fields must point to wrappers around them (or `lark-cli`); the host relies on their subcommands and output formats.
+- A repository on github.com or gitcode.com. GitHub Enterprise Server and self-hosted GitCode are not supported. To create a checkout per Ticket, keep a local clone from which the prepare command can add worktrees. Install `git-lfs` if that repository uses Git LFS.
 - A model provider configured for DeepSeek Harness. dsh-superagent uses the profile's default model unless the Eval or Execution settings name another.
 - For Feishu: `lark-cli` (tested with 1.0.90) and a Feishu or Lark app with a bot
 
@@ -45,6 +45,24 @@ Both presets run with `danger-full-access` as the operator's OS user and read me
    ```
 
    Sign in as the agent account; the last command prints its login. dsh-superagent reads the login the same way.
+
+### Agent GitCode account
+
+1. Create a GitCode user account for the agent. It needs read access to the upstream repository, and write access to its fork when the upstream is read-only.
+2. Give it a GitCode CLI that uses only its own credentials:
+
+   ```sh
+   mkdir -p ~/.local/bin
+   cat > ~/.local/bin/gitcode-agent <<'EOF'
+   #!/bin/sh
+   GC_CONFIG_DIR="$HOME/.config/gc-agent" exec gitcode "$@"
+   EOF
+   chmod +x ~/.local/bin/gitcode-agent
+   gitcode-agent auth login
+   gitcode-agent api user --jq .login
+   ```
+
+   Set the GitCode Source's `cli` to this wrapper. When the upstream is read-only, fork it as the agent account and set the Source's `fork` to that fork: the Executor pushes there and opens a cross-repository MR. Saving the Source checks the upstream and the fork; accept the fork invitation before saving.
 
 ### Feishu bot (optional)
 
@@ -88,7 +106,7 @@ Run the profile-creation command only for a new installation. If the profile alr
 
 ## Machine configuration
 
-Copy [examples/profile.cordis.patch.yml](../examples/profile.cordis.patch.yml) to `~/.dsh/profiles/superagent/cordis.patch.yml`, replacing that file, and replace every `<placeholder>`. For Feishu, also enable the `dsh-superagent-feishu` entry there. The `webserver` entry sets the panel's port.
+Copy [examples/profile.cordis.patch.yml](../examples/profile.cordis.patch.yml) to `~/.dsh/profiles/superagent/cordis.patch.yml`, replacing that file, and replace every `<placeholder>`. For Feishu, also enable the `dsh-superagent-feishu` entry there; for GitCode, enable `dsh-superagent-gitcode`. The `webserver` entry sets the panel's port.
 
 | Key | Required | Meaning |
 | --- | --- | --- |

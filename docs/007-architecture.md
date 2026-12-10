@@ -420,6 +420,7 @@ Some generic modules still refer directly to GitHub or Feishu:
 | `tests/gitcode-channel.spec.ts` | GitCode replies, marker deduplication, `gone`, and links |
 | `tests/gitcode-pull.spec.ts` | GitCode fork ownership, MR binding, and merged/closed reporting |
 | `tests/gitcode-source.spec.ts` | GitCode notifications, self-filtering, duplicate suppression, Policy rows, and environment variables |
+| `tests/setup.spec.ts` | A GitCode-only deployment with no GitHub block resolves and becomes ready |
 | `tests/admission-context.spec.ts`, `tests/feishu-image.spec.ts` | The Thread window of assessments, and Feishu image reads |
 | `tests/assessment.spec.ts` | What the MasterAssessor keeps per Eval, and when it lets go |
 | `tests/background.spec.ts` | Waiting for a worker's shell jobs and subagents: an end that woke it, and a host that stops |
