@@ -77,6 +77,14 @@ it('gives a notification and a repository-stream copy of one comment the same tr
   expect(new Set(ids).size).toBe(1)
 })
 
+it('marks a bot-authored notification without a comment id as automated', async () => {
+  const { ctx, receive } = host({
+    'notifications': { total: 1, list: [notification('n1', 'dependabot[bot]', 'https://gitcode.com/acme/widgets/issues/1')] },
+  })
+  await pollRound(ctx)
+  expect(receive.mock.calls[0]![0]).toMatchObject({ human: false, addressed: 'mention' })
+})
+
 it('keeps a failed MR in the pending comment queue', async () => {
   const { ctx, state } = host({
     'notifications': { total: 0, list: [] },

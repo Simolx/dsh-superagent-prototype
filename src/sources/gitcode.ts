@@ -9,7 +9,7 @@ import type { Localized, SourceKind } from './kind.ts'
 import { cursorAt, pause, pollThreads as pollEach, POLL_HORIZON_MS } from './poll.ts'
 import { ciFailures, ciSummary, gitcodeThreadContext, pullChecks } from './gitcode-read.ts'
 import { gitcodeLink, sendGitcode } from './gitcode-channel.ts'
-import { branchCiTrigger, ciTrigger, commentTrigger, CommentSchema, gitcodeAddress, gitcodeChannel, issueTrigger, IssueSchema, mrTrigger, SOURCE, threadId }
+import { branchCiTrigger, ciTrigger, commentTrigger, CommentSchema, gitcodeAddress, gitcodeChannel, isHumanLogin, issueTrigger, IssueSchema, mrTrigger, SOURCE, threadId }
   from './gitcode-trigger.ts'
 import { observePull, pullsOf, readPull } from './gitcode-pull.ts'
 import { z } from 'zod'
@@ -154,7 +154,7 @@ async function pollNotifications(ctx: SourceContext, round: Round): Promise<void
     const url = item.html_url.split(/[?#]/)[0]!
     if (address.comment === undefined) {
       await ctx.receive({ id: key('gitcode-notice', item.id), source: SOURCE, threads: [{ source: SOURCE, id: threadId(address.kind, address.number) }],
-        actor: { source: SOURCE, id: item.actor?.login ?? '' }, human: true, at: iso(item.created_at), text: item.content ?? '',
+        actor: { source: SOURCE, id: item.actor?.login ?? '' }, human: isHumanLogin({ login: item.actor?.login ?? '' }), at: iso(item.created_at), text: item.content ?? '',
         addressed: 'mention', channel: gitcodeChannel(address.kind, address.number), url, meta: { number: address.number, isPr: address.kind === 'mr', kind: 'conversation', notificationId: item.id } })
       continue
     }
