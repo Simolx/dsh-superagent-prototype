@@ -130,7 +130,7 @@ async function conversationPage(commands: Commands, trigger: { meta: Record<stri
  * conversation by page otherwise. Inline comments carry line numbers but no file path.
  */
 export const gitcodeThreadContext: ThreadContext<unknown> = {
-  messageId: trigger => trigger.url ?? String(trigger.meta.commentId ?? trigger.meta.number ?? ''),
+  messageId: trigger => String(trigger.meta.commentId ?? trigger.meta.number ?? trigger.url ?? ''),
   read: async (commands, trigger, part, cursor) => {
     if (typeof trigger.meta.branch === 'string') {
       const message = { id: trigger.url ?? trigger.id, from: 'CI', at: trigger.at, text: trigger.text, bot: true as const }

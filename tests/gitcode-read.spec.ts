@@ -65,6 +65,11 @@ it('reads CI runs for a commit', async () => {
     checks: [{ name: 'CI', status: 'completed', conclusion: 'failure' }], statuses: [] })
 })
 
+it('names the trigger message by its number or comment id, not its page URL', () => {
+  expect(gitcodeThreadContext.messageId({ ...trigger('issue', 3), url: 'https://gitcode.com/acme/widgets/issues/3?did=x' } as never)).toBe('3')
+  expect(gitcodeThreadContext.messageId(trigger('mr', 4, { commentId: 9, kind: 'inline' }) as never)).toBe('9')
+})
+
 it('reads an Issue resource as a model-facing body', async () => {
   const api = commands({ 'repos/acme/widgets/issues/3': { number: '3', title: 'Bug', body: 'body', state: 'open',
     html_url: 'https://gitcode.com/acme/widgets/issues/3', user: { login: 'alice' }, created_at: '2026-12-10T00:00:00Z' } })

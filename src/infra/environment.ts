@@ -45,7 +45,7 @@ export const GIT_LOCATION: readonly string[] = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT
 export function agentVariables(stateDir: string): Record<string, string | undefined> {
   return {
     GH_TOKEN: undefined, GITHUB_TOKEN: undefined,
-    GC_TOKEN: undefined, GITCODE_TOKEN: undefined,
+    GC_TOKEN: undefined, GITCODE_TOKEN: undefined, GC_CONFIG_DIR: undefined, GITCODE_CONFIG_DIR: undefined,
     // A worker's git finds the repository from its directory, never from the host's environment.
     ...Object.fromEntries(GIT_LOCATION.map(name => [name, undefined])),
     GIT_CONFIG_GLOBAL: workerGitConfig(stateDir), GIT_CONFIG_NOSYSTEM: '1',
@@ -99,7 +99,9 @@ export async function writeEnvironment(deployment: Pick<Deployment, 'stateDir' |
   const run = (program: string): string => `${withoutShims}\nexec ${shellQuote(program)} "$@"`
   const fail = (message: string): string => `echo ${shellQuote(message)} >&2\nexit 1`
   if (github) await shim('gh', run(github.cli))
+  else await shim('gh', fail('gh is unavailable: this installation has no GitHub Source.'))
   if (gitcode) await shim('gitcode', run(gitcode.cli))
+  else await shim('gitcode', fail('gitcode is unavailable: this installation has no GitCode Source.'))
   await shim('lark-cli', feishu ? run(feishu.cli) : fail('lark-cli is unavailable: this installation has no Feishu bot.'))
   for (const name of new Set(blockedCommands.filter(name => !WORKER_COMMANDS.includes(name)))) {
     await shim(name, fail(`${name} is blocked in this installation; use the configured Source CLI.`))
