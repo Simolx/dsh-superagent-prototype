@@ -80,6 +80,37 @@ export class Commands {
   }
   /** Runs the agent's GitHub CLI and parses its JSON output; callers should prefer `api`, which is restricted to the configured repository and validates output. */
   async gh<T>(args: string[]): Promise<T> { return JSON.parse(await this.run(this.githubCli(), args)) as T }
+  /** Runs the agent's GitCode CLI with the non-interactive flags every automated call needs. */
+  async gitcode<T>(args: string[]): Promise<T> {
+    return JSON.parse(await this.run(this.gitcodeCli(), [...args, '--no-interactive', '--no-update-check'])) as T
+  }
+  private gitcodeCli(): string {
+    const cli = this.deployment.gitcode?.cli
+    if (!cli) throw new Error('No GitCode Source is configured')
+    return cli
+  }
+  /**
+   * Calls the GitCode API on a path within the configured upstream or fork, or a non-repository endpoint.
+   * @throws when the path is absolute, another repository, or another source's namespace.
+   */
+  async gitcodeApi<T>(schema: z.ZodType<T>, path: string, ...flags: string[]): Promise<T>
+  async gitcodeApi(path: string, ...flags: string[]): Promise<string>
+  async gitcodeApi<T>(schema: z.ZodType<T> | string, ...rest: string[]): Promise<T | string> {
+    if (typeof schema === 'string') {
+      this.gitcodePath(schema)
+      return this.run(this.gitcodeCli(), ['api', schema, ...rest, '--no-interactive', '--no-update-check'])
+    }
+    const [path = '', ...flags] = rest
+    this.gitcodePath(path)
+    return schema.parse(await this.gitcode(['api', path, ...flags]))
+  }
+  private gitcodePath(path: string): void {
+    const outside = /^\/|^[a-z]+:|(^|\/)\.\.?(\/|\?|$)/i.test(path)
+    const repositories = [this.deployment.gitcode?.repository, this.deployment.gitcode?.fork].filter((name): name is string => !!name)
+    const scoped = repositories.some(repository => path === `repos/${repository}` || path.startsWith(`repos/${repository}/`) || path.startsWith(`repos/${repository}?`))
+    const other = path === 'user' || path.startsWith('user?') || path.startsWith('notifications')
+    if (outside || (!scoped && !other)) throw new Error('GitCode calls are restricted to the configured repositories')
+  }
   /**
    * Calls the GitHub API on a path within the configured repository, validating JSON output when a schema is provided
    * or returning raw CLI output (such as raw files or `--include` headers) when omitted.

@@ -13,6 +13,24 @@ const sources = new SourceRegistry(() => SettingsSchema.parse({}))
 sources.register(feishuKind); sources.register(githubKind)
 const send = (commands: Commands, message: OutboundMessage) => sources.send(message, commands)
 const deployment = testDeployment({ github: { ...testDeployment().github!, cli: '/path/agent-gh' } })
+const gitcodeDeployment = testDeployment({ gitcode: { repository: 'acme/widgets', fork: 'agent/widgets', cli: '/path/agent-gitcode', login: 'agent', noreply: '' } })
+describe('GitCode transport', () => {
+  it('runs gitcode api against the configured upstream and fork only', async () => {
+    const commands = new Commands(() => gitcodeDeployment, {}, new AbortController().signal)
+    const run = vi.spyOn(commands, 'run').mockResolvedValue('{"ok":true}')
+    await expect(commands.gitcodeApi(z.looseObject({ ok: z.boolean() }), 'repos/acme/widgets/issues/1')).resolves.toEqual({ ok: true })
+    await expect(commands.gitcodeApi(z.looseObject({ ok: z.boolean() }), 'repos/agent/widgets/pulls/1')).resolves.toEqual({ ok: true })
+    await expect(commands.gitcodeApi('repos/other/repo')).rejects.toThrow('restricted to the configured repositories')
+    expect(run).toHaveBeenCalledWith('/path/agent-gitcode', expect.arrayContaining(['api', 'repos/acme/widgets/issues/1', '--no-interactive', '--no-update-check']))
+  })
+  it('allows notifications and user, and rejects absolute paths', async () => {
+    const commands = new Commands(() => gitcodeDeployment, {}, new AbortController().signal)
+    vi.spyOn(commands, 'run').mockResolvedValue('{"ok":true}')
+    await expect(commands.gitcodeApi('notifications?all=true')).resolves.toBe('{"ok":true}')
+    await expect(commands.gitcodeApi('user')).resolves.toBe('{"ok":true}')
+    await expect(commands.gitcodeApi('/repos/acme/widgets')).rejects.toThrow('restricted')
+  })
+})
 const REPOSITORY = deployment.github!.repository
 const reply = { id: 'stable-operation', channel: githubChannel(8), text: 'Done', kind: 'reply' as const }
 describe('account-isolated operations', () => {
