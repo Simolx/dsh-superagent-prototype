@@ -30,6 +30,7 @@ export type GitcodeComment = z.infer<typeof CommentSchema>
 export const IssueSchema = z.looseObject({
   number: z.union([z.string(), z.number()]), title: z.string(), body: z.string().nullish(), state: z.string().nullish(),
   created_at: z.string(), updated_at: z.string().nullish(), html_url: z.string(), user: GitcodeUserSchema,
+  head: z.looseObject({ ref: z.string().nullish(), sha: z.string().nullish(), repo: z.looseObject({ full_name: z.string().nullish() }).nullish() }).nullish(),
 })
 export type GitcodeIssue = z.infer<typeof IssueSchema>
 export interface GitcodeRef { kind: GitcodeKind; number: number; url?: string; prAuthor?: string }
@@ -90,11 +91,12 @@ export function issueTrigger(issue: GitcodeIssue, agent: string): Trigger {
 export function mrTrigger(mr: GitcodeIssue, agent: string): Trigger {
   const number = Number(mr.number)
   const body = mr.body ?? ''
+  const head = mr.head?.ref && mr.head.sha ? { prHead: `${mr.head.repo?.full_name ?? ''}:${mr.head.ref}`, prSha: mr.head.sha } : {}
   return { id: key('gitcode-mr', String(number)), source: SOURCE, threads: [{ source: SOURCE, id: threadId('mr', number) }],
     ...author(mr.user, agent), at: iso(mr.created_at), text: `${mr.title}\n\n${body}`,
     ...(mentions(body, agent) ? { addressed: 'mention' as const } : {}),
     channel: gitcodeChannel('mr', number, mr.html_url), url: mr.html_url,
-    meta: { number, isPr: true, kind: 'mr', prAuthor: mr.user.login } }
+    meta: { number, isPr: true, kind: 'mr', prAuthor: mr.user.login, ...head } }
 }
 /** Builds a Trigger for a default-branch CI transition; default-branch CI has no person to reply to, so it has no channel. */
 export function branchCiTrigger(branch: string, sha: string, revision: number, summary: string, url: string): Trigger {

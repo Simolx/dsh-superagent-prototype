@@ -755,6 +755,8 @@ const TEXT = {
   'setup.gitcodeRepositoryUnreported': ['智能体的 GitCode CLI 没有返回 {repository}。', SETUP_PROBLEMS.gitcodeRepositoryUnreported[1]],
   'setup.gitcodeForkUnreadable': ['@{account} 读不到 GitCode 上的 fork {fork}。', SETUP_PROBLEMS.gitcodeForkUnreadable[1]],
   'setup.gitcodeForkNotAgent': ['fork {fork} 不属于 @{account}；把 fork 设为智能体账号的 fork。', SETUP_PROBLEMS.gitcodeForkNotAgent[1]],
+  'setup.gitcodeRepositoryReadOnly': ['@{account} 不是 {repository} 的成员；把智能体账号加成协作者，或设置 fork。', SETUP_PROBLEMS.gitcodeRepositoryReadOnly[1]],
+  'setup.gitcodeForkNotWritable': ['@{account} 没有 fork {fork} 的写权限。', SETUP_PROBLEMS.gitcodeForkNotWritable[1]],
   'setup.noSourceConfigured': ['没有配置任何来源；在 GitHub 或 GitCode 来源上设置一个仓库。', SETUP_PROBLEMS.noSourceConfigured[1]],
   'healthCode.setupPending': ['等待部署检查', HEALTH_TEXT.setupPending],
   'healthCode.sourceOff': ['已关闭', HEALTH_TEXT.sourceOff],

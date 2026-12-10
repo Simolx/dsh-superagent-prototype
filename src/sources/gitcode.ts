@@ -245,7 +245,7 @@ async function pollPullComments(ctx: SourceContext, round: Round): Promise<void>
         const style = comment.comment_type === 'diff_comment' ? 'inline' as const : 'conversation' as const
         await ctx.receive(commentTrigger(comment, { kind: 'mr', number }, style, login))
       }
-    } catch (error) { if (!stopped(ctx, round)) round.failures.push(`MR #${number} comments: ${String(error)}`) }
+    } catch (error) { if (!stopped(ctx, round)) { round.failures.push(`MR #${number} comments: ${String(error)}`); remaining.push(number) } }
   }
   state.set(KV.gitcode.prComments, { since: remaining.length ? since : new Date(newest || Date.parse(since)).toISOString(), pending: remaining })
 }
@@ -301,13 +301,20 @@ async function pollThreads(ctx: SourceContext, round: Round): Promise<void> {
     const [kind, raw] = thread.key.split(':').slice(1)
     if (kind !== 'issue' && kind !== 'mr') return
     const number = Number(raw)
+    const baseline = ctx.state.get(KV.gitcode.thread(thread.key)) ?? thread.lastAt ?? thread.createdAt
     const listed = await ctx.commands.withSignal(round.signal).gitcodeApi(z.array(z.unknown()),
       `repos/${gitcodeOf(ctx.deployment).repository}/${kind === 'issue' ? 'issues' : 'pulls'}/${number}/comments?per_page=100&page=1`)
     const login = gitcodeOf(ctx.deployment).login
+    let newest = Date.parse(baseline)
     for (const comment of validItems(CommentSchema, listed, round.tally)) {
       if (comment.user.login.toLowerCase() === login.toLowerCase()) continue
+      const at = Date.parse(comment.updated_at ?? comment.created_at ?? '')
+      // The first poll starts from the Thread's newest known event, so subscribing never replays its history.
+      if (!Number.isFinite(at) || at <= Date.parse(baseline)) continue
+      newest = Math.max(newest, at)
       await ctx.receive(commentTrigger(comment, { kind, number }, comment.comment_type === 'diff_comment' ? 'inline' : 'conversation', login))
     }
+    if (Number.isFinite(newest)) ctx.state.set(KV.gitcode.thread(thread.key), new Date(newest).toISOString())
   })
 }
 /**
@@ -315,6 +322,8 @@ async function pollThreads(ctx: SourceContext, round: Round): Promise<void> {
  * Each step fails independently so all steps run before the round reports a failure.
  */
 export async function pollRound(ctx: SourceContext, signal?: AbortSignal): Promise<number> {
+  const config = ctx.config<GitcodeConfig>(SOURCE)
+  if (!ctx.deployment.gitcode) return config?.pollSeconds ?? 60
   const round = newRound(signal)
   const notified = await pollNotifications(ctx, round).then(() => ({ error: undefined }), (error: unknown) => ({ error }))
   await pollRepository(ctx, round)
@@ -331,6 +340,10 @@ async function watch(ctx: SourceContext, signal: AbortSignal): Promise<void> {
   let failures = 0
   await ctx.ready
   if (!ctx.configured()) { ctx.report('gitcode', health('paused', 'setupPending')); return }
+  if (!ctx.deployment.gitcode || ctx.problem) {
+    ctx.report('gitcode', ctx.problem ? { state: 'paused', detail: ctx.problem.detail } : health('paused', 'sourceOff'))
+    return
+  }
   while (!signal.aborted) {
     const config = ctx.config<GitcodeConfig>(SOURCE)
     try {

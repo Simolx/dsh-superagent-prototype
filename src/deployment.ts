@@ -122,7 +122,8 @@ export function githubOf(deployment: Pick<Deployment, 'github'>): GithubDeployme
   return deployment.github
 }
 const GitcodeUser = z.object({ login: z.string().regex(/^[A-Za-z0-9_-]+$/), id: z.union([z.string(), z.number()]), email: z.string().default('') })
-const GitcodeRepository = z.looseObject({ full_name: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/), default_branch: z.string().optional() })
+const GitcodeRepository = z.looseObject({ full_name: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/), default_branch: z.string().optional(),
+  members: z.array(z.string()).nullish() })
 /** Verify the agent's GitCode CLI identity, read access to the upstream, and that a configured fork belongs to the agent. */
 export async function resolveGitcode(machine: Machine, gitcode: unknown, probe: Probe, path = process.env.PATH ?? ''): Promise<GitcodeDeployment> {
   const { stateDir } = machine
@@ -139,16 +140,24 @@ export async function resolveGitcode(machine: Machine, gitcode: unknown, probe: 
     throw new SetupError('gitcodeRepositoryUnreadable', { account: agent.login, repository: remote, output: reason(error) })
   }))
   if (!upstream) throw new SetupError('gitcodeRepositoryUnreported', { repository: remote })
+  let fork: string | undefined
   if (accounts.fork) {
-    const fork = parsed(GitcodeRepository, await probe([cli, 'api', `repos/${accounts.fork}`]).catch((error: unknown) => {
+    const parsedFork = parsed(GitcodeRepository, await probe([cli, 'api', `repos/${accounts.fork}`]).catch((error: unknown) => {
       throw new SetupError('gitcodeForkUnreadable', { account: agent.login, fork: accounts.fork, output: reason(error) })
     }))
-    if (!fork) throw new SetupError('gitcodeForkUnreadable', { account: agent.login, fork: accounts.fork })
-    if (!sameName(fork.full_name.split('/')[0] ?? '', agent.login)) {
+    if (!parsedFork) throw new SetupError('gitcodeForkUnreadable', { account: agent.login, fork: accounts.fork })
+    if (!sameName(parsedFork.full_name.split('/')[0] ?? '', agent.login)) {
       throw new SetupError('gitcodeForkNotAgent', { account: agent.login, fork: accounts.fork })
     }
+    if (Array.isArray(parsedFork.members) && !parsedFork.members.some(member => sameName(member, agent.login))) {
+      throw new SetupError('gitcodeForkNotWritable', { account: agent.login, fork: parsedFork.full_name })
+    }
+    fork = parsedFork.full_name
+  } else if (Array.isArray(upstream.members) && !upstream.members.some(member => sameName(member, agent.login))) {
+    // Without a fork the Executor pushes upstream; a member list that omits the agent means it cannot.
+    throw new SetupError('gitcodeRepositoryReadOnly', { account: agent.login, repository: upstream.full_name })
   }
-  return { repository: upstream.full_name, fork: accounts.fork, cli, login: agent.login,
+  return { repository: upstream.full_name, fork: fork ?? '', cli, login: agent.login,
     noreply: agent.email || `${agent.login}@users.noreply.gitcode.com` }
 }
 /** The resolved GitCode account block; throws when a GitCode Source is active without one. */

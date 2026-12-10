@@ -52,6 +52,7 @@ export const KV = {
   gitcode: { since: record<string>('gitcode-since'),
     stream: family<{ since: string; started: Record<string, string> }, [stream: string]>('gitcode-stream:'),
     prComments: record<{ since: string; pending: number[] }>('gitcode-pr-comments'),
+    thread: family<string, [thread: string]>('gitcode-thread:'),
     branchCi: record<{ branch?: string; failures?: string[]; revision: number }>('gitcode-branch-ci'),
     ci: family<{ fingerprint: string; revision: number }, [number: number]>('gitcode-ci:') },
   /**

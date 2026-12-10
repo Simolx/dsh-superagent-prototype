@@ -20,6 +20,11 @@ it('recognizes a rendered mention link', () => {
   expect(mentions('@agent-bot2 hello', 'agent-bot')).toBe(false)
 })
 
+it('carries the MR head repository, ref, and SHA into the environment meta', () => {
+  const trigger = mrTrigger(mr({ head: { ref: 'agent/fix', sha: 'abc123', repo: { full_name: 'agent/widgets' } } }), 'agent')
+  expect(trigger.meta).toMatchObject({ prHead: 'agent/widgets:agent/fix', prSha: 'abc123' })
+})
+
 it('does not put updated_at into an Issue body trigger id', () => {
   expect(issueTrigger(issue({ updated_at: '2026-12-10T01:00:00+08:00' }), 'agent').id)
     .toBe(issueTrigger(issue(), 'agent').id)

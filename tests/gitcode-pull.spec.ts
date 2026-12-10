@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { SourceContext } from '../src/sources/host.ts'
 import type { Ticket } from '../src/core/index.ts'
-import { agentPull, observePull, type Pull } from '../src/sources/gitcode-pull.ts'
+import { agentPull, observePull, readPull, type Pull } from '../src/sources/gitcode-pull.ts'
 import { testDeployment } from './fixtures/deployment.ts'
 
 const pull = (overrides: Partial<Pull> = {}): Pull => ({ number: 4, state: 'open', html_url: 'https://gitcode.com/acme/widgets/merge_requests/4',
@@ -12,6 +12,13 @@ it('accepts an MR whose head repo is the configured fork and rejects another for
   expect(agentPull(pull(), deployment)).toBe(true)
   expect(agentPull(pull({ head: { ref: 'agent/fix', sha: 'abc', repo: { full_name: 'intruder/widgets' } } }), deployment)).toBe(false)
   expect(agentPull(pull({ user: { login: 'someone' } }), deployment)).toBe(false)
+})
+
+it('reads an MR from the scoped repository path', async () => {
+  const gitcodeApi = vi.fn(async (schema: { parse(value: unknown): unknown }) => schema.parse(pull()))
+  const ctx = { deployment, commands: { withSignal: () => ({ gitcodeApi }) } } as unknown as SourceContext
+  await expect(readPull(ctx, 4)).resolves.toMatchObject({ number: 4 })
+  expect(gitcodeApi).toHaveBeenCalledWith(expect.anything(), 'repos/acme/widgets/pulls/4')
 })
 
 it('reports a merged MR once to the following ticket', async () => {

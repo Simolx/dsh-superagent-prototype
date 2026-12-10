@@ -98,9 +98,10 @@ export const githubKind: SourceKind<GithubConfig> = {
       { key: 'DSH_SUPERAGENT_GITHUB_PR_HEAD', description: { zh: '接下工单的 PR 的 head 引用 refs/pull/<编号>/head；不是 PR 时为空', en: 'Head ref refs/pull/<number>/head of the PR that started the ticket; empty when it was not a PR' } },
     ],
     values: ({ deployment, trigger }) => {
-      // A GitCode ticket must not be steered to GitHub by leftovers of a deployment that also serves GitHub.
-      if (trigger?.source === 'gitcode') return { DSH_SUPERAGENT_GITHUB_REPOSITORY: '', DSH_SUPERAGENT_GITHUB_ACCOUNT: '', DSH_SUPERAGENT_GITHUB_COMMIT_EMAIL: '',
+      const blank = { DSH_SUPERAGENT_GITHUB_REPOSITORY: '', DSH_SUPERAGENT_GITHUB_ACCOUNT: '', DSH_SUPERAGENT_GITHUB_COMMIT_EMAIL: '',
         DSH_SUPERAGENT_GITHUB_NUMBER: '', DSH_SUPERAGENT_GITHUB_PR_HEAD: '' }
+      // A deployment without GitHub, or a GitCode ticket, must not be steered to GitHub by leftovers.
+      if (!deployment.github || trigger?.source === 'gitcode') return blank
       const github = githubOf(deployment)
       const number = trigger?.threads[0]?.source === SOURCE ? Number(trigger.meta.number) || 0 : 0
       return { DSH_SUPERAGENT_GITHUB_REPOSITORY: github.repository, DSH_SUPERAGENT_GITHUB_ACCOUNT: github.login, DSH_SUPERAGENT_GITHUB_COMMIT_EMAIL: github.noreply, DSH_SUPERAGENT_GITHUB_NUMBER: number ? String(number) : '',
@@ -134,6 +135,11 @@ async function watch(ctx: SourceContext, signal: AbortSignal): Promise<void> {
   await ctx.ready
   // Setup restarts dsh-superagent once it resolves the accounts; until then nothing is polled.
   if (!ctx.configured()) { ctx.report('github', health('paused', 'setupPending')); return }
+  // A deployment may serve only GitCode, so the default GitHub instance stays off rather than failing its health entry.
+  if (!ctx.deployment.github || ctx.problem) {
+    ctx.report('github', ctx.problem ? { state: 'paused', detail: ctx.problem.detail } : health('paused', 'sourceOff'))
+    return
+  }
   while (!signal.aborted) {
     const config = ctx.config<GithubConfig>(SOURCE)
     try {
@@ -282,6 +288,8 @@ async function pollBranchCi(ctx: SourceContext, round: Round): Promise<void> {
  * @returns the polling interval requested by GitHub, in seconds.
  */
 export async function pollRound(ctx: SourceContext, signal?: AbortSignal): Promise<number> {
+  const config = ctx.config<GithubConfig>(SOURCE)
+  if (!ctx.deployment.github) return config?.pollSeconds ?? 60
   const round = newRound(signal)
   const notified = await pollNotifications(ctx, round).then(value => ({ value }), (error: unknown) => ({ error }))
   await pollRepository(ctx, round)

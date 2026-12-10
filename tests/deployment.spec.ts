@@ -70,6 +70,16 @@ it('resolves the GitCode account, upstream, and fork', async () => {
     .resolves.toEqual({ repository: 'acme/widgets', fork: 'agent/widgets', cli, login: 'agent', noreply: 'u1.agent@noreply.gitcode.com' })
 })
 
+it('rejects an upstream the agent is not a member of when no fork is set', async () => {
+  const cli = program(join(dir, 'bin', 'gitcode'), `case "$*" in
+    "api user") echo '{"login":"agent","id":"u1","email":"u1.agent@noreply.gitcode.com"}' ;;
+    "api repos/acme/widgets"*) echo '{"full_name":"acme/widgets","default_branch":"main","members":["someone"]}' ;;
+    *) exit 1 ;;
+  esac`)
+  await expect(resolveGitcode(machine(), { repository: 'acme/widgets', fork: '', cli }, probe, path))
+    .rejects.toEqual(setupError('gitcode', 'gitcodeRepositoryReadOnly', { account: 'agent', repository: 'acme/widgets' }))
+})
+
 describe('setup', () => {
   it('returns the GitHub block without a top-level repository', async () => {
     const resolved = await resolveGithub(machine(), { repository: 'acme/widgets', cli: 'gh' }, probe, path)

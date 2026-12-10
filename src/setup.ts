@@ -23,6 +23,8 @@ export const SETUP_PROBLEMS = {
   gitcodeRepositoryUnreported: ['gitcode', 'The agent GitCode CLI did not return {repository}.'],
   gitcodeForkUnreadable: ['gitcode', '@{account} cannot read the fork {fork} on GitCode.'],
   gitcodeForkNotAgent: ['gitcode', 'The fork {fork} is not owned by @{account}; set fork to the agent account\'s fork.'],
+  gitcodeRepositoryReadOnly: ['gitcode', '@{account} is not a member of {repository}; add the agent account as a collaborator or set a fork.'],
+  gitcodeForkNotWritable: ['gitcode', '@{account} cannot write to the fork {fork}.'],
   noSourceConfigured: ['deployment', 'No Source is configured; set a repository on the GitHub or GitCode Source.'],
   feishuCliFailed: ['feishu', 'The bot lark-cli does not work.'],
   feishuNoApp: ['feishu', 'auth status of the bot lark-cli did not report the app.'],

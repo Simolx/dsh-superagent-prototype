@@ -46,6 +46,8 @@ export interface HttpHost {
   /** Resolved deployment; throws if read while waiting for setup (`!configured()`). */
   readonly deployment: Deployment
   readonly setupProblem?: SetupProblem | undefined
+  readonly githubProblem?: SetupProblem | undefined
+  readonly gitcodeProblem?: SetupProblem | undefined
   readonly feishuProblem?: SetupProblem | undefined
   configured(): boolean
   links(): LinkTarget
@@ -97,7 +99,8 @@ function machineView({ stateDir, promptMaxChars, admissionContextMaxPages, admis
 function setupView(runtime: HttpHost) {
   const resolved = runtime.configured() ? runtime.deployment : undefined
   return {
-    machine: machineView(runtime.machine), problem: runtime.setupProblem ?? null, feishuProblem: runtime.feishuProblem ?? null,
+    machine: machineView(runtime.machine), problem: runtime.setupProblem ?? null, githubProblem: runtime.githubProblem ?? null,
+    gitcodeProblem: runtime.gitcodeProblem ?? null, feishuProblem: runtime.feishuProblem ?? null,
     accounts: resolved ? {
       github: resolved.github ? { repository: resolved.github.repository, agent: resolved.github.login } : null,
       gitcode: resolved.gitcode ? { repository: resolved.gitcode.repository, fork: resolved.gitcode.fork, agent: resolved.gitcode.login } : null,
@@ -114,7 +117,7 @@ export function stateView(runtime: HttpHost) {
 }
 const views = (runtime: HttpHost): ViewHost => ({ store: runtime.store, sources: runtime.sources, links: runtime.links() })
 const setupState = (runtime: HttpHost): SetupState => ({ deployment: runtime.configured() ? runtime.deployment : undefined,
-  problem: runtime.setupProblem, feishuProblem: runtime.feishuProblem })
+  problem: runtime.setupProblem, githubProblem: runtime.githubProblem, gitcodeProblem: runtime.gitcodeProblem, feishuProblem: runtime.feishuProblem })
 export type StateView = ReturnType<typeof stateView>
 /** Builds a ticket's detail view; `environment` is empty while waiting for setup because it requires the resolved deployment. */
 function ticketPage(runtime: HttpHost, id: string) {

@@ -23,9 +23,9 @@ const trigger = (kind: 'issue' | 'mr', number: number, meta: Record<string, unkn
 
 it('reads an Issue page with its body first', async () => {
   const api = commands({
-    'issues/3': { number: '3', title: 'Bug', body: 'body', state: 'open', html_url: 'https://gitcode.com/acme/widgets/issues/3',
+    'repos/acme/widgets/issues/3': { number: '3', title: 'Bug', body: 'body', state: 'open', html_url: 'https://gitcode.com/acme/widgets/issues/3',
       user: { login: 'alice' }, created_at: '2026-12-10T00:00:00Z' },
-    'issues/3/comments?per_page=100&page=1': [{ id: 9, body: 'reply', user: { login: 'bob' }, created_at: '2026-12-10T00:01:00Z',
+    'repos/acme/widgets/issues/3/comments?per_page=100&page=1': [{ id: 9, body: 'reply', user: { login: 'bob' }, created_at: '2026-12-10T00:01:00Z',
       updated_at: '2026-12-10T00:01:00Z' }],
   })
   const page = await gitcodeThreadContext.read(api, trigger('issue', 3), 'thread', undefined, undefined) as { messages: { text: string }[] }
@@ -34,7 +34,7 @@ it('reads an Issue page with its body first', async () => {
 
 it('reads an inline discussion using only line numbers', async () => {
   const api = commands({
-    'pulls/4/comments?per_page=100&page=1': [
+    'repos/acme/widgets/pulls/4/comments?per_page=100&page=1': [
       { id: 1, discussion_id: 'disc', body: 'inline probe', user: { login: 'bob' }, created_at: '2026-12-10T00:00:00Z',
         updated_at: '2026-12-10T00:00:00Z', comment_type: 'diff_comment', diff_position: { start_new_line: 1, end_new_line: 1 },
         reply: [{ id: 2, body: 'reply probe', user: { login: 'alice' }, created_at: '2026-12-10T00:01:00Z', updated_at: '2026-12-10T00:01:00Z' }] },
@@ -66,7 +66,7 @@ it('reads CI runs for a commit', async () => {
 })
 
 it('reads an Issue resource as a model-facing body', async () => {
-  const api = commands({ 'issues/3': { number: '3', title: 'Bug', body: 'body', state: 'open',
+  const api = commands({ 'repos/acme/widgets/issues/3': { number: '3', title: 'Bug', body: 'body', state: 'open',
     html_url: 'https://gitcode.com/acme/widgets/issues/3', user: { login: 'alice' }, created_at: '2026-12-10T00:00:00Z' } })
   await expect(readGitcode(api, 'gitcode/issues/3')).resolves.toMatchObject({ number: 3, title: 'Bug' })
 })

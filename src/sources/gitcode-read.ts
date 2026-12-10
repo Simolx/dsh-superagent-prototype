@@ -44,6 +44,8 @@ export async function readRepositoryPath(commands: Commands, path: string, kind:
 }
 
 const iso = (value: string | null | undefined): string => value ?? ''
+/** Prefixes a repository-relative GitCode path with the configured upstream, as `gitcodeApi` requires. */
+const scoped = (commands: Commands, path: string): string => `repos/${gitcodeOf(commands.deployment).repository}/${path}`
 const lineOf = (comment: GitcodeComment): number | undefined => comment.diff_position?.start_new_line ?? undefined
 /** Formats a GitCode comment as a model-facing message; bot markers keep bot messages from authorizing work. */
 function messageOf(comment: GitcodeComment, text: string, id: string): ContextMessage {
@@ -75,7 +77,7 @@ export async function readGitcode(commands: Commands, resource: string): Promise
   if (!match) throw new Error('Use gitcode/issues/<number>, gitcode/mrs/<number>, or append /comments/<page>, /thread/<discussion-id> or /checks; or gitcode/commits/<sha>/checks')
   const [, group, number, section, argument] = match
   const kind = group === 'issues' ? 'issue' : 'mr'
-  const base = kind === 'issue' ? `issues/${number}` : `pulls/${number}`
+  const base = scoped(commands, kind === 'issue' ? `issues/${number}` : `pulls/${number}`)
   if (section === 'checks') {
     if (kind === 'issue') throw new Error('Checks require a merge request')
     const mr = MrSchema.parse(await commands.gitcodeApi(MrSchema, base))
@@ -110,11 +112,11 @@ async function conversationPage(commands: Commands, trigger: { meta: Record<stri
   const kind = trigger.meta.isPr === true ? 'mr' : 'issue'
   const messages: ContextMessage[] = []
   if (page === 1) {
-    const item = kind === 'issue' ? await commands.gitcodeApi(IssueSchema, `issues/${number}`) : await commands.gitcodeApi(MrSchema, `pulls/${number}`)
+    const item = kind === 'issue' ? await commands.gitcodeApi(IssueSchema, scoped(commands, `issues/${number}`)) : await commands.gitcodeApi(MrSchema, scoped(commands, `pulls/${number}`))
     messages.push(messageOf({ ...item, id: Number(item.number), user: item.user, body: item.body, created_at: item.created_at } as GitcodeComment,
       `${item.title}\n\n${item.body ?? ''}`, String(item.number)))
   }
-  const path = kind === 'issue' ? `issues/${number}/comments?per_page=100&page=${page}` : `pulls/${number}/comments?per_page=100&page=${page}`
+  const path = scoped(commands, kind === 'issue' ? `issues/${number}/comments?per_page=100&page=${page}` : `pulls/${number}/comments?per_page=100&page=${page}`)
   const listed = await commands.gitcodeApi(z.array(z.unknown()), path)
   const tally: Tally = { skipped: 0 }
   const comments = validItems(CommentSchema, listed, tally)
@@ -136,7 +138,7 @@ export const gitcodeThreadContext: ThreadContext<unknown> = {
     }
     const number = Number(trigger.meta.number)
     if (trigger.meta.kind === 'inline' && typeof trigger.meta.discussion === 'string') {
-      const comments = await commands.gitcodeApi(z.array(z.unknown()), `pulls/${number}/comments?per_page=100&page=1`)
+      const comments = await commands.gitcodeApi(z.array(z.unknown()), scoped(commands, `pulls/${number}/comments?per_page=100&page=1`))
       const thread = validItems(CommentSchema, comments).filter(comment => comment.discussion_id === trigger.meta.discussion)
       const messages = discussionMessages(thread)
       const read = part === 'thread' ? messages : messages.slice(0, 1)

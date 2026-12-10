@@ -18,7 +18,7 @@ export const pullsOf = (ticket: Pick<Ticket, 'follows'>, open = false): number[]
   (ticket.follows ?? []).filter(item => !open || !item.closed).flatMap(item => pullNumber(item.thread) ?? [])
 export const pullOf = (ticket: Pick<Ticket, 'follows'>): number | undefined => pullsOf(ticket, true).at(-1) ?? pullsOf(ticket).at(-1)
 export const readPull = async (ctx: SourceContext, number: number, signal?: AbortSignal): Promise<Pull> =>
-  ({ ...await ctx.commands.withSignal(signal).gitcodeApi(PullSchema, `pulls/${number}`), number })
+  ({ ...await ctx.commands.withSignal(signal).gitcodeApi(PullSchema, `repos/${ctx.deployment.gitcode?.repository ?? ''}/pulls/${number}`), number })
 /** True when the MR is the agent's, opened from a branch in the upstream or in the configured fork. */
 export const agentPull = (pr: { user: { login: string }; head?: { repo?: { full_name: string } | null } | null },
   deployment: Pick<Deployment, 'gitcode'>): boolean => {
