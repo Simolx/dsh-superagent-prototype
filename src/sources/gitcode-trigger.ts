@@ -23,6 +23,7 @@ export const CommentSchema = z.looseObject({
   created_at: z.string().nullish(), updated_at: z.string().nullish(),
   discussion_id: z.string().nullish(), comment_type: z.string().nullish(),
   diff_position: z.looseObject({ start_new_line: z.number().nullish(), end_new_line: z.number().nullish() }).nullish(),
+  reply: z.array(z.unknown()).nullish(),
 })
 export type GitcodeComment = z.infer<typeof CommentSchema>
 /** An Issue as the list endpoints return it; `number` is a string in GitCode's JSON. */
@@ -59,7 +60,7 @@ const author = (user: GitcodeUser, agent: string) =>
 /** The line numbers of an inline review comment, which GitCode exposes without a file path. */
 function commentPlace(comment: GitcodeComment): string {
   const start = comment.diff_position?.start_new_line, end = comment.diff_position?.end_new_line
-  return start == null ? '' : `L${start}${end != null && end !== start ? `-${end}` : ''}`
+  return start == null ? '' : `L${start}-L${end ?? start}`
 }
 /** Builds a Trigger for a conversation or inline review comment; the id includes `updated_at`, so edits are new events. */
 export function commentTrigger(comment: GitcodeComment, ref: GitcodeRef, style: 'conversation' | 'inline', agent: string): Trigger {
