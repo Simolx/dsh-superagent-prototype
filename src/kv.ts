@@ -48,6 +48,12 @@ export const KV = {
     stream: family<{ since: string; started: Record<string, string>; etag?: string }, [stream: string]>('github-stream:'),
     branchCi: record<{ branch?: string; failures?: string[]; revision: number }>('github-branch-ci'),
     ci: family<{ fingerprint: string; revision: number }, [number: number]>('github-ci:') },
+  /** GitCode Source: notification cursor; per-stream cursor and start times; the MR comment queue; and branch/PR CI state. */
+  gitcode: { since: record<string>('gitcode-since'),
+    stream: family<{ since: string; started: Record<string, string> }, [stream: string]>('gitcode-stream:'),
+    prComments: record<{ since: string; pending: number[] }>('gitcode-pr-comments'),
+    branchCi: record<{ branch?: string; failures?: string[]; revision: number }>('gitcode-branch-ci'),
+    ci: family<{ fingerprint: string; revision: number }, [number: number]>('gitcode-ci:') },
   /**
    * Feishu Source: known chats (`true` for direct messages); per-chat history cursor and active topics mapped from topic ID
    * to last-seen timestamp; and per-polled-thread seen message IDs and initialization flag.

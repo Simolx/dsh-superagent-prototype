@@ -371,6 +371,7 @@ Some generic modules still refer directly to GitHub or Feishu:
 | `src/sources/gitcode-read.ts` | GitCode CI runs, repository reads, the `gitcode/` resources, and `gitcodeThreadContext`: an Issue's or MR's conversation by page |
 | `src/sources/gitcode-channel.ts` | The GitCode Channel: Issue and MR comments and inline discussion replies, `sent` or `gone` |
 | `src/sources/gitcode-pull.ts` | GitCode merge request rules: fork-aware `claimPull`/`observePull`, close reporting, and terminal notices |
+| `src/sources/gitcode.ts` | The GitCode Source kind and plugin entry: notification, repository, MR-comment, CI, and subscribed-Thread polling |
 | `src/sources/feishu.ts` | The Feishu kind and plugin entry, exported as `./feishu-watch` |
 | `src/sources/feishu-trigger.ts` | Feishu messages as Triggers, by one rule for live events, history pages and topic pages |
 | `src/sources/feishu-loops.ts` | The Feishu loops: the event consumer, history recovery, chat names and polling of subscribed topics |
@@ -418,6 +419,7 @@ Some generic modules still refer directly to GitHub or Feishu:
 | `tests/gitcode-read.spec.ts` | GitCode conversation pages, inline discussions without paths, repository files, and CI runs |
 | `tests/gitcode-channel.spec.ts` | GitCode replies, marker deduplication, `gone`, and links |
 | `tests/gitcode-pull.spec.ts` | GitCode fork ownership, MR binding, and merged/closed reporting |
+| `tests/gitcode-source.spec.ts` | GitCode notifications, self-filtering, duplicate suppression, Policy rows, and environment variables |
 | `tests/admission-context.spec.ts`, `tests/feishu-image.spec.ts` | The Thread window of assessments, and Feishu image reads |
 | `tests/assessment.spec.ts` | What the MasterAssessor keeps per Eval, and when it lets go |
 | `tests/background.spec.ts` | Waiting for a worker's shell jobs and subagents: an end that woke it, and a host that stops |
