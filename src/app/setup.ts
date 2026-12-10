@@ -1,7 +1,7 @@
 /** Probes repository and account CLIs, configures the worker execution environment and command shims, and tracks setup readiness. */
 import type { Context } from '@deepseek-ai/cordis'
 import { UserError } from '../core/index.ts'
-import { SETUP_FIELDS, resolveDeployment, resolveFeishuBot, workerProbe, type Deployment, type Machine } from '../deployment.ts'
+import { SETUP_FIELDS, GithubAccountsSchema, GitcodeAccountsSchema, resolveGithub, resolveGitcode, resolveFeishuBot, workerProbe, type Deployment, type Machine } from '../deployment.ts'
 import { agentVariables, applyEnvironment, verifyEnvironment, withoutDirectory, workerBin, writeEnvironment } from '../infra/environment.ts'
 import type { Settings, SettingsBlock } from '../policy.ts'
 import { SetupError, type SetupProblem } from '../setup.ts'
@@ -24,6 +24,8 @@ export const setupChanged = (before: Settings, after: Settings): boolean => setu
 export class Setup {
   private resolved?: Deployment
   problem?: SetupProblem
+  githubProblem?: SetupProblem
+  gitcodeProblem?: SetupProblem
   feishuProblem?: SetupProblem
   /** PATH with the worker shim directory removed so the host's own CLI calls invoke the real binaries. */
   private readonly path: string
@@ -37,22 +39,31 @@ export class Setup {
   /** Host command environment with agent git variables applied and the worker shim directory excluded from PATH. */
   get commandEnvironment(): Record<string, string | undefined> { return { ...this.variables, PATH: this.path } }
   get deployment(): Deployment {
-    if (!this.resolved) throw new Error(`dsh-superagent is waiting for setup: ${this.problem?.detail ?? 'setup has not run'}`)
+    if (!this.resolved) throw new Error(`dsh-superagent is waiting for setup: ${this.problem?.detail ?? this.githubProblem?.detail ?? this.gitcodeProblem?.detail ?? 'setup has not run'}`)
     return this.resolved
   }
   configured(): boolean { return this.resolved !== undefined }
-  /** Resolve deployment accounts and apply the worker environment, recording `SetupError` failures in `problem`/`feishuProblem` and rethrowing unexpected errors. */
+  /** The setup problem that keeps one Source from running, if any. */
+  sourceProblem(kind: 'github' | 'gitcode' | 'feishu'): SetupProblem | undefined {
+    return kind === 'github' ? this.githubProblem : kind === 'gitcode' ? this.gitcodeProblem : this.feishuProblem
+  }
+  /** Resolve deployment accounts and apply the worker environment, recording `SetupError` failures per Source and rethrowing unexpected errors. */
   async run(settings: Settings): Promise<boolean> {
-    try { this.resolved = await this.resolve(settings); return true }
-    catch (error) {
+    try {
+      const resolved = await this.resolve(settings)
+      if (!resolved) return false
+      this.resolved = resolved
+      return true
+    } catch (error) {
       if (!(error instanceof SetupError)) throw error
       this.problem = error.problem
       return false
     }
   }
-  /** Trigger a restart to re-run setup, refusing if setup and Feishu are already healthy so running assignments are not interrupted. */
+  /** Trigger a restart to re-run setup, refusing if setup and every Source are already healthy so running assignments are not interrupted. */
   check(): void {
-    if (this.configured() && !this.feishuProblem) throw new UserError('setupComplete')
+    const problem = this.sourceProblem('github') ?? this.sourceProblem('gitcode') ?? this.feishuProblem
+    if (this.configured() && !problem) throw new UserError('setupComplete')
     this.restart()
   }
   /** Defer the restart to the next macrotask so the current HTTP or tool caller receives its response first. */
@@ -61,7 +72,8 @@ export class Setup {
   async checkAccounts(block: SettingsBlock, settings: Settings): Promise<void> {
     const { machine } = this.host
     const check = block === 'source:feishu' ? resolveFeishuBot(machine, settings.sources.feishu?.config, this.probe())
-      : resolveDeployment(machine, settings.sources.github?.config, this.probe())
+      : block === 'source:gitcode' ? resolveGitcode(machine, settings.sources.gitcode?.config, this.probe())
+        : resolveGithub(machine, settings.sources.github?.config, this.probe())
     await check.catch((error: unknown) => { if (!(error instanceof SetupError) || error.place === block.slice(7)) throw error })
   }
   async blockCommands(blocked: readonly string[]): Promise<void> {
@@ -73,17 +85,40 @@ export class Setup {
     const { context, machine, lifetime } = this.host
     return workerProbe(context.subprocess, machine.stateDir, machine.stateDir, lifetime)
   }
-  private async resolve(settings: Settings): Promise<Deployment> {
+  private async resolve(settings: Settings): Promise<Deployment | undefined> {
     const { context, machine, lifetime } = this.host
     const probe = this.probe()
-    const deployment = await resolveDeployment(machine, settings.sources.github?.config, probe)
+    this.githubProblem = undefined
+    this.gitcodeProblem = undefined
+    this.feishuProblem = undefined
+    const githubConfig = GithubAccountsSchema.parse(settings.sources.github?.config ?? {})
+    const gitcodeConfig = GitcodeAccountsSchema.parse(settings.sources.gitcode?.config ?? {})
+    const wantsGithub = settings.sources.github !== undefined && settings.sources.github.enabled !== false
+    const wantsGitcode = settings.sources.gitcode !== undefined && settings.sources.gitcode.enabled !== false
+    if (!wantsGithub && !wantsGitcode) throw new SetupError('noSourceConfigured')
+    const attempt = async <T>(resolve: () => Promise<T>, place: 'github' | 'gitcode'): Promise<T | undefined> => {
+      try { return await resolve() }
+      catch (error) {
+        if (!(error instanceof SetupError)) throw error
+        if (place === 'github') this.githubProblem = error.problem
+        else this.gitcodeProblem = error.problem
+        context.logger.warn('dsh-superagent leaves %s out: %s', place === 'github' ? 'GitHub' : 'GitCode', error.message)
+        return undefined
+      }
+    }
+    const github = wantsGithub ? await attempt(() => resolveGithub(machine, githubConfig, probe), 'github') : undefined
+    const gitcode = wantsGitcode ? await attempt(() => resolveGitcode(machine, gitcodeConfig, probe), 'gitcode') : undefined
+    if (!github && !gitcode) {
+      this.problem = this.githubProblem ?? this.gitcodeProblem
+      return undefined
+    }
     const feishu = await resolveFeishuBot(machine, settings.sources.feishu?.config, probe).catch((error: unknown) => {
       if (!(error instanceof SetupError)) throw error
       this.feishuProblem = error.problem
       context.logger.warn('dsh-superagent leaves Feishu out: %s', error.message)
       return undefined
     })
-    const resolved = { ...machine, github: deployment, ...(feishu ? { feishu } : {}) }
+    const resolved: Deployment = { ...machine, ...(github ? { github } : {}), ...(gitcode ? { gitcode } : {}), ...(feishu ? { feishu } : {}) }
     const machineProblem = (error: unknown): never => {
       if (error instanceof SetupError) throw error
       throw new SetupError('environmentFailed', { output: error instanceof Error ? error.message : String(error) })

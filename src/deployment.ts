@@ -7,6 +7,7 @@ import s from '@deepseek-ai/schemastery'
 import { z } from 'zod'
 import type { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
 import { runAsWorker, sameDirectory, withoutDirectory, workerBin } from './infra/environment.ts'
+import { sameName } from './infra/text.ts'
 import { SetupError } from './setup.ts'
 
 const reason = (error: unknown): string => error instanceof Error ? error.message : String(error)
@@ -47,8 +48,15 @@ export const GithubAccountsSchema = z.object({
   cli: z.string().trim().default(''),
 })
 export const FeishuBotSchema = z.object({ cli: z.string().trim().default('') })
+export const GitcodeAccountsSchema = z.object({
+  repository: z.string().trim().regex(/^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?$/, 'owner/name').default(''),
+  fork: z.string().trim().regex(/^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?$/, 'owner/name').default(''),
+  cli: z.string().trim().default(''),
+})
 /** Source configuration keys that affect deployment setup and trigger a restart when changed. */
-export const SETUP_FIELDS: Readonly<Record<string, readonly string[]>> = { github: Object.keys(GithubAccountsSchema.shape), feishu: Object.keys(FeishuBotSchema.shape) }
+export const SETUP_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  github: Object.keys(GithubAccountsSchema.shape), gitcode: Object.keys(GitcodeAccountsSchema.shape), feishu: Object.keys(FeishuBotSchema.shape),
+}
 
 export interface GithubDeployment { repository: string; cli: string; login: string; noreply: string }
 export interface GitcodeDeployment { repository: string; fork: string; cli: string; login: string; noreply: string }
@@ -112,6 +120,41 @@ export const resolveDeployment = resolveGithub
 export function githubOf(deployment: Pick<Deployment, 'github'>): GithubDeployment {
   if (!deployment.github) throw new Error('The GitHub Source is configured without a GitHub account')
   return deployment.github
+}
+const GitcodeUser = z.object({ login: z.string().regex(/^[A-Za-z0-9_-]+$/), id: z.union([z.string(), z.number()]), email: z.string().default('') })
+const GitcodeRepository = z.looseObject({ full_name: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/), default_branch: z.string().optional() })
+/** Verify the agent's GitCode CLI identity, read access to the upstream, and that a configured fork belongs to the agent. */
+export async function resolveGitcode(machine: Machine, gitcode: unknown, probe: Probe, path = process.env.PATH ?? ''): Promise<GitcodeDeployment> {
+  const { stateDir } = machine
+  const accounts = GitcodeAccountsSchema.parse(gitcode ?? {})
+  const remote = accounts.repository
+  if (!remote) throw new SetupError('gitcodeRepositoryUnset')
+  if (!accounts.cli) throw new SetupError('gitcodeCliUnset')
+  let cli: string
+  try { cli = executable(accounts.cli, path, workerBin(stateDir)) } catch (error) { throw new SetupError('gitcodeCliMissing', { output: reason(error) }) }
+  const text = await probe([cli, 'api', 'user']).catch((error: unknown) => { throw new SetupError('gitcodeCliSignedOut', { output: reason(error) }) })
+  const agent = parsed(GitcodeUser, text)
+  if (!agent) throw new SetupError('gitcodeCliNoAccount')
+  const upstream = parsed(GitcodeRepository, await probe([cli, 'api', `repos/${remote}`]).catch((error: unknown) => {
+    throw new SetupError('gitcodeRepositoryUnreadable', { account: agent.login, repository: remote, output: reason(error) })
+  }))
+  if (!upstream) throw new SetupError('gitcodeRepositoryUnreported', { repository: remote })
+  if (accounts.fork) {
+    const fork = parsed(GitcodeRepository, await probe([cli, 'api', `repos/${accounts.fork}`]).catch((error: unknown) => {
+      throw new SetupError('gitcodeForkUnreadable', { account: agent.login, fork: accounts.fork, output: reason(error) })
+    }))
+    if (!fork) throw new SetupError('gitcodeForkUnreadable', { account: agent.login, fork: accounts.fork })
+    if (!sameName(fork.full_name.split('/')[0] ?? '', agent.login)) {
+      throw new SetupError('gitcodeForkNotAgent', { account: agent.login, fork: accounts.fork })
+    }
+  }
+  return { repository: upstream.full_name, fork: accounts.fork, cli, login: agent.login,
+    noreply: agent.email || `${agent.login}@users.noreply.gitcode.com` }
+}
+/** The resolved GitCode account block; throws when a GitCode Source is active without one. */
+export function gitcodeOf(deployment: Pick<Deployment, 'gitcode'>): GitcodeDeployment {
+  if (!deployment.gitcode) throw new Error('The GitCode Source is configured without a GitCode account')
+  return deployment.gitcode
 }
 
 const AuthStatus = z.object({ appId: z.string().regex(/^cli_[A-Za-z0-9]+$/), brand: z.enum(['feishu', 'lark']).default('feishu'), identities: z.object({ bot: z.object({ status: z.string() }) }) })

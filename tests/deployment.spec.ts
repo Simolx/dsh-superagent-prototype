@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Config, executable, machineOf, resolveDeployment, resolveFeishuBot, resolveGithub, type Machine, type Probe } from '../src/deployment.ts'
+import { Config, executable, machineOf, resolveDeployment, resolveFeishuBot, resolveGithub, resolveGitcode, type Machine, type Probe } from '../src/deployment.ts'
 import { testDeployment } from './fixtures/deployment.ts'
 import { gitEnv } from './fixtures/git.ts'
 
@@ -55,6 +55,19 @@ describe('configuration schema', () => {
     const raw = minimal({ repository: 'acme/widgets', repositoryPath: '/srv/widgets', blockedCommands: [], author: { name: 'Alice' }, extra: 1 })
     expect(() => machineOf(Config(raw))).toThrow('keys it does not use: repository (now on the GitHub Source), repositoryPath (now in the prepare command of the Execution settings), blockedCommands (now in the Execution settings), author (now prompt text), extra;')
   })
+})
+
+const gitcode = (file: string, login: string): string => program(file, `case "$*" in
+  "api user") echo '{"login":"${login}","id":"u1","email":"u1.${login}@noreply.gitcode.com"}' ;;
+  "api repos/acme/widgets"*) echo '{"full_name":"acme/widgets","default_branch":"main"}' ;;
+  "api repos/${login}/widgets"*) echo '{"full_name":"${login}/widgets","default_branch":"main"}' ;;
+  *) exit 1 ;;
+esac`)
+
+it('resolves the GitCode account, upstream, and fork', async () => {
+  const cli = gitcode(join(dir, 'bin', 'gitcode'), 'agent')
+  await expect(resolveGitcode(machine(), { repository: 'acme/widgets', fork: 'agent/widgets', cli }, probe, path))
+    .resolves.toEqual({ repository: 'acme/widgets', fork: 'agent/widgets', cli, login: 'agent', noreply: 'u1.agent@noreply.gitcode.com' })
 })
 
 describe('setup', () => {
