@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-Run with pnpm (the pinned package manager is in `package.json`; Node `^22.19.0 || >=24.0.0`).
+Run with pnpm (the pinned package manager is in `package.json`; Node `^24.22.3 || >=26.13.1`).
 
 ```sh
 pnpm install

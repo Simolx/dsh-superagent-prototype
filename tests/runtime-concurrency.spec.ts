@@ -257,8 +257,8 @@ describe('a worker that goes on after a passing failure', () => {
 describe('a worker whose work runs in the background', () => {
   /** The worker's last words, as its Session holds them. */
   const said = (sessionId: string, text: string) => {
-    (h.agents.get(sessionId) as unknown as { session: { snapshotEvents: () => unknown[] } }).session.snapshotEvents =
-      () => [{ type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } }]
+    (h.agents.get(sessionId) as unknown as { session: { readEvents: () => Promise<unknown[]> } }).session.readEvents =
+      async () => [{ type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } }]
   }
   const minutes = (n: number) => vi.advanceTimersByTimeAsync(n * 60_000)
   it('stays busy while its shell job runs, holding its slot, and reports waiting once the job ended and its turn ends', async () => {
