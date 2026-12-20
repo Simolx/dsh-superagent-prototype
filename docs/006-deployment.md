@@ -20,46 +20,94 @@ Both presets run with `danger-full-access` as the operator's OS user and read me
 
 ## Prerequisites
 
-- Node.js 22.19+ or 24+, pnpm, git 2.32+, Python 3.8+ and tmux
-- GitHub CLI (`gh`) 2.48 or later. Source CLI fields must point to `gh` or `lark-cli` wrappers; the host relies on their subcommands and output formats.
-- A repository on github.com; GitHub Enterprise Server is not supported. To create a checkout per Ticket, keep a local clone from which the prepare command can add worktrees. Install `git-lfs` if that repository uses Git LFS.
+- Node.js 24.22.3 or 26.13.1+, pnpm, git 2.32+, Python 3.8+ and tmux
+- DeepSeek Harness CLI (`dsh`) within the `engines.dsh` range of `package.json`, already installed by the operator — for example the command-line tool installed by DeepSeek Harness Desktop. The deployment does not install global or user-level commands.
+- GitHub CLI (`gh`) 2.48 or later for a GitHub Source, and/or GitCode CLI (`gitcode`) for a GitCode Source. Source CLI fields must point to wrappers around them (or `lark-cli`); the host relies on their subcommands and output formats.
+- A repository on github.com or gitcode.com. GitHub Enterprise Server and self-hosted GitCode are not supported. To create a checkout per Ticket, keep a local clone from which the prepare command can add worktrees. Install `git-lfs` if that repository uses Git LFS.
 - A model provider configured for DeepSeek Harness. dsh-superagent uses the profile's default model unless the Eval or Execution settings name another.
 - For Feishu: `lark-cli` (tested with 1.0.90) and a Feishu or Lark app with a bot
+
+### Installing the DeepSeek Harness CLI
+
+The deployment needs a `dsh` command whose version is within the `engines.dsh` range of `package.json` (currently `^0.3.0-rc.3`; for example `0.3.0-rc.4`). Use one of these ways:
+
+- **DeepSeek Harness Desktop:** install the Desktop app and use its command-line tool (for example the `dsh` command installed by Desktop). Verify it:
+
+  ```sh
+  dsh --version
+  ```
+
+- **npm, global install:**
+
+  ```sh
+  npm install -g @deepseek-ai/dsh@0.3.0-rc.4
+  dsh --version
+  ```
+
+- **npm, private prefix (keeps the CLI out of the global bin directory):**
+
+  ```sh
+  npm install --prefix "$HOME/opt/dsh-0.3.0" @deepseek-ai/dsh@0.3.0-rc.4
+  "$HOME/opt/dsh-0.3.0/node_modules/.bin/dsh" --version
+  ```
+
+  If you use a private prefix, call that absolute `dsh` path in the commands below or put its `node_modules/.bin` directory first on `PATH`.
+
+The project's deployment scripts themselves do not install any command; the npm commands above are operator prerequisites. Choose a version satisfying `engines.dsh` rather than the latest tag if it falls outside that range.
 
 ## Accounts
 
 ### Agent GitHub account
 
 1. Create a GitHub user account for the agent and give it write access to the repository. A GitHub App cannot be the agent, because dsh-superagent reads the account's notifications.
-2. Give it a GitHub CLI that uses only its own credentials:
+2. Give it a GitHub CLI that uses only its own credentials. Keep the wrapper inside this checkout under `.local/bin` (gitignored), not on a global or user PATH:
 
    ```sh
-   mkdir -p ~/.local/bin
-   cat > ~/.local/bin/gh-agent <<'EOF'
+   mkdir -p .local/bin
+   cat > .local/bin/gh-agent <<'EOF'
    #!/bin/sh
    GH_CONFIG_DIR="$HOME/.config/gh-agent" exec gh "$@"
    EOF
-   chmod +x ~/.local/bin/gh-agent
-   gh-agent auth login
-   gh-agent api user --jq .login
+   chmod +x .local/bin/gh-agent
+   .local/bin/gh-agent auth login
+   .local/bin/gh-agent api user --jq .login
    ```
 
-   Sign in as the agent account; the last command prints its login. dsh-superagent reads the login the same way.
+   Sign in as the agent account; the last command prints its login. dsh-superagent reads the login the same way. Set the GitHub Source's `cli` to this wrapper's absolute path.
+
+### Agent GitCode account
+
+1. Create a GitCode user account for the agent. It needs read access to the upstream repository, and write access to its fork when the upstream is read-only.
+2. Give it a GitCode CLI that uses only its own credentials, under the checkout's `.local/bin`:
+
+   ```sh
+   mkdir -p .local/bin
+   cat > .local/bin/gitcode-agent <<'EOF'
+   #!/bin/sh
+   GC_CONFIG_DIR="$HOME/.config/gc-agent" exec gitcode "$@"
+   EOF
+   chmod +x .local/bin/gitcode-agent
+   .local/bin/gitcode-agent auth login
+   .local/bin/gitcode-agent api user --jq .login
+   ```
+
+   Set the GitCode Source's `cli` to this wrapper. When the upstream is read-only, fork it as the agent account and set the Source's `fork` to that fork: the Executor pushes there and opens a cross-repository MR. Saving the Source checks the upstream and the fork; accept the fork invitation before saving.
 
 ### Feishu bot (optional)
 
 1. Create a self-built app with the bot capability. Grant it the permissions to receive message events, read and send chat messages, and read chat members, then publish the app version.
-2. Give the bot its own `lark-cli` configuration, restricted to the bot identity, and a wrapper:
+2. Give the bot its own `lark-cli` configuration, restricted to the bot identity, and a wrapper under the checkout's `.local/bin`:
 
    ```sh
+   mkdir -p .local/bin
    LARKSUITE_CLI_CONFIG_DIR="$HOME/.lark-cli-dsh-superagent" lark-cli config init --app-id <cli_…> --app-secret-stdin
    LARKSUITE_CLI_CONFIG_DIR="$HOME/.lark-cli-dsh-superagent" lark-cli config strict-mode bot --global
-   cat > ~/.local/bin/lark-bot <<'EOF'
+   cat > .local/bin/lark-bot <<'EOF'
    #!/bin/sh
    export LARKSUITE_CLI_CONFIG_DIR="$HOME/.lark-cli-dsh-superagent"
    exec lark-cli "$@"
    EOF
-   chmod +x ~/.local/bin/lark-bot
+   chmod +x .local/bin/lark-bot
    ```
 
    The first command reads the app secret from standard input. Use a separate configuration directory: `lark-cli` allows one profile per app id, and your personal configuration may already contain a user login for that app.
@@ -73,22 +121,28 @@ Both presets run with `danger-full-access` as the operator's OS user and read me
 Run this block once, on a machine that has no `superagent` profile yet:
 
 ```sh
-npm install -g @deepseek-ai/dsh@0.2.1-rc.3
 git clone <this repository> dsh-superagent && cd dsh-superagent
 pnpm install && pnpm build
 dsh superagent --from-default-profile web --dump-config > /dev/null
 dsh plugin --profile superagent add "link:$PWD"
 ```
 
-The pinned version above is public; other versions must satisfy `engines.dsh` in `package.json`.
-
-The fourth command creates `~/.dsh/profiles/superagent` from the DeepSeek Harness Web template. The fifth installs this bundle. Set `DSH_HOME` to relocate the default `~/.dsh` directory.
+`dsh` must already be available on `PATH` and within the `engines.dsh` range of `package.json`; the deployment does not install global or user-level commands. The `dsh superagent --from-default-profile` command creates `~/.dsh/profiles/superagent` from the DeepSeek Harness Web template. The `dsh plugin` command installs this bundle. Set `DSH_HOME` to relocate the default `~/.dsh` directory.
 
 Run the profile-creation command only for a new installation. If the profile already exists, that command replaces it and deletes its `cordis.patch.yml`, including machine configuration. Do not use it for upgrades.
 
 ## Machine configuration
 
-Copy [examples/profile.cordis.patch.yml](../examples/profile.cordis.patch.yml) to `~/.dsh/profiles/superagent/cordis.patch.yml`, replacing that file, and replace every `<placeholder>`. For Feishu, also enable the `dsh-superagent-feishu` entry there. The `webserver` entry sets the panel's port.
+Copy [examples/profile.cordis.patch.yml](../examples/profile.cordis.patch.yml) to `~/.dsh/profiles/superagent/cordis.patch.yml`, replacing that file, and replace every `<placeholder>`. For Feishu, also enable the `dsh-superagent-feishu` entry there; for GitCode, enable `dsh-superagent-gitcode`. The `webserver` entry sets the panel's port.
+
+### Model inherited from existing DSH profiles
+
+The installation inherits a model only from an existing DSH `web` or `desktop` profile; it never reads Claude Code or another agent's configuration.
+
+- Check `~/.dsh/profiles/web/cordis.patch.yml` first, then `~/.dsh/profiles/desktop/cordis.patch.yml`.
+- If that profile sets `agent-default-model` (provider and model), copy its `agent-default-model` entry and the matching provider definition from its `llm-pi-ai` entry into the new `superagent` profile's `cordis.patch.yml`. Keep credentials in DSH's own credential store or the operator's environment; never copy secret values into the profile.
+- If neither profile configures a model, add no `llm-pi-ai` or `agent-default-model` entry to `superagent`; leave model setup to the operator later.
+- Re-running install never derives a model from Claude Code, Codex, or any other agent's settings.
 
 | Key | Required | Meaning |
 | --- | --- | --- |
@@ -144,7 +198,7 @@ Check dsh-superagent: run `scripts/dsh-superagent --profile superagent status` i
 
 Setup must succeed before polling or work starts. Overview lists missing requirements and links to their settings. A settings change runs setup again. If you fix something outside the application, such as CLI authentication, choose **Check again**.
 
-1. **Sources.** Set the GitHub repository (`owner/name`) and agent CLI, for example `/home/me/.local/bin/gh-agent`. Requests normally arrive through the agent account's notifications. A new Issue or comment mentioning the account arrives on the next poll; adding a mention by editing an existing Issue body does not. Post a new comment instead. For Feishu, set the bot CLI, chats, each chat's receive-all or mentions-only mode, and whether to receive direct messages.
+1. **Sources.** Set the GitHub repository (`owner/name`) and agent CLI, for example `/path/to/dsh-superagent/.local/bin/gh-agent`. Requests normally arrive through the agent account's notifications. A new Issue or comment mentioning the account arrives on the next poll; adding a mention by editing an existing Issue body does not. Post a new comment instead. For Feishu, set the bot CLI, chats, each chat's receive-all or mentions-only mode, and whether to receive direct messages.
 2. **Policy.** The two example rules can be edited or removed. Under **On each Source**, add the GitHub accounts and Feishu users who may ask for work; until a list has someone, no request can become a Ticket. With Feishu, a chat can be chosen to sync the list from, at startup and on **Sync now**.
 3. **Execution.** The directory root and a prepare command. To give each Ticket a checkout of the repository:
 
@@ -210,7 +264,7 @@ Changing a repository or CLI runs the corresponding setup check first. A failed 
 api=http://127.0.0.1:3082/orchestrator/api
 rev=$(curl -s -H 'x-orchestrator-request: 1' $api/settings | jq '.sources[] | select(.id == "github") | .revision')
 curl -s -X PUT -H 'x-orchestrator-request: 1' -H 'content-type: application/json' $api/settings/source:github \
-  -d "{\"value\": {\"enabled\": true, \"config\": {\"repository\": \"acme/widgets\", \"cli\": \"$HOME/.local/bin/gh-agent\"}}, \"revision\": $rev}"
+  -d "{\"value\": {\"enabled\": true, \"config\": {\"repository\": \"acme/widgets\", \"cli\": \"$PWD/.local/bin/gh-agent\"}}, \"revision\": $rev}"
 ```
 
 ## Setup checks

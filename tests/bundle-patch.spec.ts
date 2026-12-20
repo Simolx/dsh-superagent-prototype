@@ -10,12 +10,12 @@ interface Row { id?: string; name: string; disabled?: unknown; config?: Record<s
 async function patched(): Promise<Row[]> {
   const cordis = createRequire(createRequire(import.meta.url).resolve('@deepseek-ai/cordis/package.json'))
   const include = cordis.resolve('@deepseek-ai/cordis-plugin-include')
-  const { entryListSchema, applyEntryPatches } = await import(include) as {
-    entryListSchema: unknown; applyEntryPatches(data: Row[], patches: unknown[], warn: (message: string) => void): Row[] }
-  const yaml = await import(createRequire(include).resolve('js-yaml')) as { load(text: string, options: { schema: unknown }): unknown }
-  const patches = yaml.load(readFileSync(join(import.meta.dirname, '..', 'cordis.patch.yml'), 'utf8'), { schema: entryListSchema }) as unknown[]
+  const { parseEntryYaml, applyEntryPatches } = await import(include) as {
+    parseEntryYaml(text: string): unknown
+    applyEntryPatches(data: Row[], patches: unknown[], warn: (format: string, ...args: unknown[]) => void): { data: Row[] } }
+  const patches = parseEntryYaml(readFileSync(join(import.meta.dirname, '..', 'cordis.patch.yml'), 'utf8')) as unknown[]
   const warnings: string[] = []
-  const rows = applyEntryPatches([], patches, message => { warnings.push(message) })
+  const { data: rows } = applyEntryPatches([], patches, format => { warnings.push(format) })
   expect(warnings).toEqual([])
   return rows
 }
@@ -26,10 +26,14 @@ const flat = (rows: readonly Row[]): Row[] => rows.flatMap(row => [row, ...Array
 const presetOf = (rows: readonly Row[], id: string) => rows.map(row => row.config as { id?: string; order?: number; plugins: Row[] })
   .find(config => config?.id === id)!
 
+it('inserts the GitCode plugin disabled by default', async () => {
+  const rows = await patched()
+  expect(rows.find(row => row.id === 'dsh-superagent-gitcode')).toMatchObject({ name: 'dsh-superagent/gitcode-watch', disabled: true })
+})
 it('defines the worker preset Executor Sessions run under, with a shell that moves long commands to the background', async () => {
   const rows = await patched()
-  expect(rows.map(row => row.id)).toEqual(['dsh-superagent', 'dsh-superagent-github', 'dsh-superagent-feishu', 'dsh-superagent-worker-preset',
-    'dsh-superagent-router-preset'])
+  expect(rows.map(row => row.id)).toEqual(['dsh-superagent', 'dsh-superagent-github', 'dsh-superagent-gitcode', 'dsh-superagent-feishu',
+    'dsh-superagent-worker-preset', 'dsh-superagent-router-preset'])
   const preset = presetOf(rows, WORKER_PRESET)
   expect(preset.id).toBe(WORKER_PRESET)
   const plugins = flat(preset.plugins)

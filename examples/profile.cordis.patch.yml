@@ -1,5 +1,7 @@
 # Example profile configuration ($DSH_HOME/profiles/<profile>/cordis.patch.yml).
 # Replace <placeholders> before first start; see docs/006-deployment.md.
+# If the web or desktop profile configures a model, copy its agent-default-model and matching
+# llm-pi-ai provider here; otherwise add no model configuration.
 - id: webserver
   config:
     host: 127.0.0.1
@@ -7,6 +9,9 @@
 - id: dsh-superagent
   config:
     stateDir: <absolute path, for example /home/me/.dsh/state/superagent>
+# GitCode is optional: uncomment to enable its Source, then set the agent's gitcode CLI and repository.
+# - id: dsh-superagent-gitcode
+#   disabled: false
 # Feishu is optional: uncomment to enable its Source, then set the bot's lark-cli on the Feishu Source.
 # - id: dsh-superagent-feishu
 #   disabled: false

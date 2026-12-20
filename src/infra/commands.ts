@@ -63,8 +63,14 @@ export class Commands {
    */
   constructor(private readonly resolved: () => Deployment, private readonly environment: Record<string, string | undefined>, private readonly signal: AbortSignal) {}
   get deployment(): Deployment { return this.resolved() }
-  get repository(): string { return this.deployment.repository }
+  get repository(): string { return this.deployment.github?.repository ?? '' }
   withSignal(signal?: AbortSignal): Commands { return signal ? new Commands(this.resolved, this.environment, AbortSignal.any([this.signal, signal])) : this }
+  /** Runs the agent's GitHub CLI; throws when this deployment has no GitHub Source. */
+  private githubCli(): string {
+    const cli = this.deployment.github?.cli
+    if (!cli) throw new Error('No GitHub Source is configured')
+    return cli
+  }
   async run(program: string, args: string[], cwd?: string): Promise<string> {
     try {
       const { stdout } = await exec(program, args, { cwd, signal: this.signal, timeout: TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024,
@@ -73,7 +79,38 @@ export class Commands {
     } catch (error) { throw commandError(error, program) }
   }
   /** Runs the agent's GitHub CLI and parses its JSON output; callers should prefer `api`, which is restricted to the configured repository and validates output. */
-  async gh<T>(args: string[]): Promise<T> { return JSON.parse(await this.run(this.deployment.github.cli, args)) as T }
+  async gh<T>(args: string[]): Promise<T> { return JSON.parse(await this.run(this.githubCli(), args)) as T }
+  /** Runs the agent's GitCode CLI with the non-interactive flags every automated call needs. */
+  async gitcode<T>(args: string[]): Promise<T> {
+    return JSON.parse(await this.run(this.gitcodeCli(), [...args, '--no-interactive', '--no-update-check'])) as T
+  }
+  private gitcodeCli(): string {
+    const cli = this.deployment.gitcode?.cli
+    if (!cli) throw new Error('No GitCode Source is configured')
+    return cli
+  }
+  /**
+   * Calls the GitCode API on a path within the configured upstream or fork, or a non-repository endpoint.
+   * @throws when the path is absolute, another repository, or another source's namespace.
+   */
+  async gitcodeApi<T>(schema: z.ZodType<T>, path: string, ...flags: string[]): Promise<T>
+  async gitcodeApi(path: string, ...flags: string[]): Promise<string>
+  async gitcodeApi<T>(schema: z.ZodType<T> | string, ...rest: string[]): Promise<T | string> {
+    if (typeof schema === 'string') {
+      this.gitcodePath(schema)
+      return this.run(this.gitcodeCli(), ['api', schema, ...rest, '--no-interactive', '--no-update-check'])
+    }
+    const [path = '', ...flags] = rest
+    this.gitcodePath(path)
+    return schema.parse(await this.gitcode(['api', path, ...flags]))
+  }
+  private gitcodePath(path: string): void {
+    const outside = /^\/|^[a-z]+:|(^|\/)\.\.?(\/|\?|$)/i.test(path)
+    const repositories = [this.deployment.gitcode?.repository, this.deployment.gitcode?.fork].filter((name): name is string => !!name)
+    const scoped = repositories.some(repository => path === `repos/${repository}` || path.startsWith(`repos/${repository}/`) || path.startsWith(`repos/${repository}?`))
+    const other = path === 'user' || path.startsWith('user?') || path.startsWith('notifications')
+    if (outside || (!scoped && !other)) throw new Error('GitCode calls are restricted to the configured repositories')
+  }
   /**
    * Calls the GitHub API on a path within the configured repository, validating JSON output when a schema is provided
    * or returning raw CLI output (such as raw files or `--include` headers) when omitted.
@@ -82,7 +119,7 @@ export class Commands {
   async api<T>(schema: z.ZodType<T>, path: string, ...flags: string[]): Promise<T>
   async api(path: string, ...flags: string[]): Promise<string>
   async api<T>(schema: z.ZodType<T> | string, ...rest: string[]): Promise<T | string> {
-    if (typeof schema === 'string') return this.run(this.deployment.github.cli, ['api', this.path(schema), ...rest])
+    if (typeof schema === 'string') return this.run(this.githubCli(), ['api', this.path(schema), ...rest])
     const [path = '', ...flags] = rest
     return schema.parse(await this.gh(['api', this.path(path), ...flags]))
   }

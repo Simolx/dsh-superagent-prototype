@@ -12,8 +12,26 @@ import { testDeployment } from './fixtures/deployment.ts'
 const sources = new SourceRegistry(() => SettingsSchema.parse({}))
 sources.register(feishuKind); sources.register(githubKind)
 const send = (commands: Commands, message: OutboundMessage) => sources.send(message, commands)
-const deployment = testDeployment({ github: { ...testDeployment().github, cli: '/path/agent-gh' } })
-const REPOSITORY = deployment.repository
+const deployment = testDeployment({ github: { ...testDeployment().github!, cli: '/path/agent-gh' } })
+const gitcodeDeployment = testDeployment({ gitcode: { repository: 'acme/widgets', fork: 'agent/widgets', cli: '/path/agent-gitcode', login: 'agent', noreply: '' } })
+describe('GitCode transport', () => {
+  it('runs gitcode api against the configured upstream and fork only', async () => {
+    const commands = new Commands(() => gitcodeDeployment, {}, new AbortController().signal)
+    const run = vi.spyOn(commands, 'run').mockResolvedValue('{"ok":true}')
+    await expect(commands.gitcodeApi(z.looseObject({ ok: z.boolean() }), 'repos/acme/widgets/issues/1')).resolves.toEqual({ ok: true })
+    await expect(commands.gitcodeApi(z.looseObject({ ok: z.boolean() }), 'repos/agent/widgets/pulls/1')).resolves.toEqual({ ok: true })
+    await expect(commands.gitcodeApi('repos/other/repo')).rejects.toThrow('restricted to the configured repositories')
+    expect(run).toHaveBeenCalledWith('/path/agent-gitcode', expect.arrayContaining(['api', 'repos/acme/widgets/issues/1', '--no-interactive', '--no-update-check']))
+  })
+  it('allows notifications and user, and rejects absolute paths', async () => {
+    const commands = new Commands(() => gitcodeDeployment, {}, new AbortController().signal)
+    vi.spyOn(commands, 'run').mockResolvedValue('{"ok":true}')
+    await expect(commands.gitcodeApi('notifications?all=true')).resolves.toBe('{"ok":true}')
+    await expect(commands.gitcodeApi('user')).resolves.toBe('{"ok":true}')
+    await expect(commands.gitcodeApi('/repos/acme/widgets')).rejects.toThrow('restricted')
+  })
+})
+const REPOSITORY = deployment.github!.repository
 const reply = { id: 'stable-operation', channel: githubChannel(8), text: 'Done', kind: 'reply' as const }
 describe('account-isolated operations', () => {
   it('uses the agent account\'s GitHub CLI and preserves literal shell metacharacters in argv', async () => {
@@ -114,7 +132,7 @@ describe('Channels', () => {
     expect(gh.mock.calls[1]![0]).toEqual(post)
   })
   it('link each address to its page with its label', () => {
-    const links = { repository: REPOSITORY, feishu: deployment.feishu! }
+    const links = { github: deployment.github, feishu: deployment.feishu! }
     expect(githubKind.channel!.link(githubChannel(8).address, links)).toEqual({ url: `https://github.com/${REPOSITORY}/issues/8`,
       label: { zh: 'GitHub #8', en: 'GitHub #8' } })
     const review = `https://github.com/${REPOSITORY}/pull/8#discussion_r7`

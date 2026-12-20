@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Config, executable, machineOf, resolveDeployment, resolveFeishuBot, type Machine, type Probe } from '../src/deployment.ts'
+import { Config, executable, machineOf, resolveFeishuBot, resolveGithub, resolveGitcode, type Machine, type Probe } from '../src/deployment.ts'
+import { testDeployment } from './fixtures/deployment.ts'
 import { gitEnv } from './fixtures/git.ts'
 
 const exec = promisify(execFile)
@@ -56,18 +57,44 @@ describe('configuration schema', () => {
   })
 })
 
+const gitcode = (file: string, login: string): string => program(file, `case "$*" in
+  "api user") echo '{"login":"${login}","id":"u1","email":"u1.${login}@noreply.gitcode.com"}' ;;
+  "api repos/acme/widgets"*) echo '{"full_name":"acme/widgets","default_branch":"main"}' ;;
+  "api repos/${login}/widgets"*) echo '{"full_name":"${login}/widgets","default_branch":"main"}' ;;
+  *) exit 1 ;;
+esac`)
+
+it('resolves the GitCode account, upstream, and fork', async () => {
+  const cli = gitcode(join(dir, 'bin', 'gitcode'), 'agent')
+  await expect(resolveGitcode(machine(), { repository: 'acme/widgets', fork: 'agent/widgets', cli }, probe, path))
+    .resolves.toEqual({ repository: 'acme/widgets', fork: 'agent/widgets', cli, login: 'agent', noreply: 'u1.agent@noreply.gitcode.com' })
+})
+
+it('rejects an upstream the agent is not a member of when no fork is set', async () => {
+  const cli = program(join(dir, 'bin', 'gitcode'), `case "$*" in
+    "api user") echo '{"login":"agent","id":"u1","email":"u1.agent@noreply.gitcode.com"}' ;;
+    "api repos/acme/widgets"*) echo '{"full_name":"acme/widgets","default_branch":"main","members":["someone"]}' ;;
+    *) exit 1 ;;
+  esac`)
+  await expect(resolveGitcode(machine(), { repository: 'acme/widgets', fork: '', cli }, probe, path))
+    .rejects.toEqual(setupError('gitcode', 'gitcodeRepositoryReadOnly', { account: 'agent', repository: 'acme/widgets' }))
+})
+
 describe('setup', () => {
+  it('returns the GitHub block without a top-level repository', async () => {
+    const resolved = await resolveGithub(machine(), { repository: 'acme/widgets', cli: 'gh' }, probe, path)
+    expect(resolved).toEqual({ repository: 'acme/widgets', cli: join(dir, 'bin', 'gh'), login: 'Agent-Bot', noreply: '7+Agent-Bot@users.noreply.github.com' })
+    expect(testDeployment()).not.toHaveProperty('repository')
+  })
   it('reads the repository from the GitHub Source and the accounts from their CLIs, skipping the worker shims', async () => {
-    const deployment = await resolveDeployment(machine(), { repository: 'acme/widgets', cli: 'gh' }, probe, path)
-    expect(deployment).toMatchObject({ repository: 'acme/widgets', github: { cli: join(dir, 'bin', 'gh'), login: 'Agent-Bot', noreply: '7+Agent-Bot@users.noreply.github.com' } })
-    expect(deployment.github).toEqual({ cli: join(dir, 'bin', 'gh'), login: 'Agent-Bot', noreply: '7+Agent-Bot@users.noreply.github.com' })
-    expect(deployment).not.toHaveProperty('feishu')
+    const deployment = await resolveGithub(machine(), { repository: 'acme/widgets', cli: 'gh' }, probe, path)
+    expect(deployment).toEqual({ repository: 'acme/widgets', cli: join(dir, 'bin', 'gh'), login: 'Agent-Bot', noreply: '7+Agent-Bot@users.noreply.github.com' })
     // A renamed repository is still resolved by its old name; notifications carry GitHub's current full_name.
-    expect((await resolveDeployment(machine(), { repository: 'acme/gadgets', cli: 'gh' }, probe, path)).repository).toBe('acme/widgets')
+    expect((await resolveGithub(machine(), { repository: 'acme/gadgets', cli: 'gh' }, probe, path)).repository).toBe('acme/widgets')
   })
   it('names what setup needs and where it is set', async () => {
     const needs = (place: string, code: string, values: Record<string, unknown>, github: unknown) =>
-      expect(resolveDeployment(machine(), github, probe, path)).rejects.toEqual(setupError(place, code, values))
+      expect(resolveGithub(machine(), github, probe, path)).rejects.toEqual(setupError(place, code, values))
     const repository = 'acme/widgets'
     await needs('github', 'repositoryUnset', {}, { cli: 'gh' })
     await needs('github', 'agentCliUnset', {}, { repository })
