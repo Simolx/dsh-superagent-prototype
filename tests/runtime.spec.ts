@@ -207,7 +207,7 @@ beforeEach(async () => {
   jobs = jobRegistry()
   services = { agents, llm: { resolveCallConfig: vi.fn(async value => value) }, sessionController: controller,
     modelController: { catalog: vi.fn(async () => ({ default: { provider: '', model: '' }, routableProviders: [], groups: [], failures: [] })) },
-    sessionPersistence: { flush: vi.fn(async () => {}), open: vi.fn(async () => ({ read: async () => ({ events: [] }), [Symbol.asyncDispose]: async () => {} })) }, workspaceRegistry: { create: async (cwd: string) => ({ id: cwd }) }, permissionPresets: { set: () => {} }, subprocess, webServer: { host: '127.0.0.1', port: 3082, register: (route: { handler: HttpHandler }) => { http = route.handler; return () => {} } }, jobs: jobs.service }
+    sessionPersistence: { flush: vi.fn(async () => {}), open: vi.fn(async () => ({ read: async () => ({ events: [] }), [Symbol.asyncDispose]: async () => {} })) }, permissionPresets: { set: () => {} }, subprocess, webServer: { host: '127.0.0.1', port: 3082, register: (route: { handler: HttpHandler }) => { http = route.handler; return () => {} } }, jobs: jobs.service }
   for (const [name, service] of Object.entries(services)) ctx.reflect.provide(name, service)
   for (const cli of [AGENT(), OTHER(), BOT()]) writeFileSync(cli, '#!/bin/sh\n', { mode: 0o755 })
   const store = new Store(join(directory, 'orchestrator.sqlite')); seed(store); store.close()
@@ -1682,6 +1682,14 @@ it('creates an Executor Session under the bundle\'s worker preset, and the main 
   const created = controller.create.mock.calls.map(([options]) => options as { sessionId: string; agentPreset: string })
   expect(created.find(options => options.sessionId === sessionId)).toMatchObject({ agentPreset: 'dsh-superagent-worker' })
   expect(created.find(options => options.sessionId === runtime.masterId)).toMatchObject({ agentPreset: 'dsh-superagent-router' })
+})
+
+it('creates its Sessions with a working directory instead of registering a workspace', async () => {
+  const { ticket, sessionId } = await acceptedTicket()
+  const created = controller.create.mock.calls.map(([options]) => options as { sessionId: string; cwd?: string; workspaceId?: string })
+  expect(created.find(options => options.sessionId === runtime.masterId)).toMatchObject({ cwd: directory })
+  expect(created.find(options => options.sessionId === sessionId)).toMatchObject({ cwd: ticket.execution!.directory })
+  expect(created.every(options => options.workspaceId === undefined)).toBe(true)
 })
 
 it('selects its own preset again for a main Session or worker a person switched before its first turn, and not after it', async () => {
