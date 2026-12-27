@@ -29,7 +29,7 @@ Both presets run with `danger-full-access` as the operator's OS user and read me
 
 ### Installing the DeepSeek Harness CLI
 
-The deployment needs a `dsh` command whose version is within the `engines.dsh` range of `package.json` (currently `^0.3.0-rc.3`; for example `0.3.0-rc.4`). Use one of these ways:
+The deployment needs a `dsh` command whose version is within the `engines.dsh` range of `package.json` (currently `^0.4.0-rc.1`; for example `0.4.0-rc.1`). Use one of these ways:
 
 - **DeepSeek Harness Desktop:** install the Desktop app and use its command-line tool (for example the `dsh` command installed by Desktop). Verify it:
 
@@ -40,15 +40,15 @@ The deployment needs a `dsh` command whose version is within the `engines.dsh` r
 - **npm, global install:**
 
   ```sh
-  npm install -g @deepseek-ai/dsh@0.3.0-rc.4
+  npm install -g @deepseek-ai/dsh@0.4.0-rc.1
   dsh --version
   ```
 
 - **npm, private prefix (keeps the CLI out of the global bin directory):**
 
   ```sh
-  npm install --prefix "$HOME/opt/dsh-0.3.0" @deepseek-ai/dsh@0.3.0-rc.4
-  "$HOME/opt/dsh-0.3.0/node_modules/.bin/dsh" --version
+  npm install --prefix "$HOME/opt/dsh-0.4.0-rc.1" @deepseek-ai/dsh@0.4.0-rc.1
+  "$HOME/opt/dsh-0.4.0-rc.1/node_modules/.bin/dsh" --version
   ```
 
   If you use a private prefix, call that absolute `dsh` path in the commands below or put its `node_modules/.bin` directory first on `PATH`.

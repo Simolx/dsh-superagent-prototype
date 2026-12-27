@@ -30,7 +30,7 @@
 | # | 问题 | 默认建议 | 为什么 |
 | --- | --- | --- | --- |
 | 1 | 主机 OS 与包管理器？ | macOS（Homebrew）、Debian/Ubuntu（apt）或 WSL2（Ubuntu） | 决定第 3 节的安装命令；Windows 原生不支持 |
-| 2 | DSH 版本与来源？ | 使用已安装的 DSH CLI（例如 Desktop 自带 `dsh`），满足 `engines.dsh`（当前 `^0.3.0-rc.3`） | 决定第 3、5、7 节 |
+| 2 | DSH 版本与来源？ | 使用已安装的 DSH CLI（例如 Desktop 自带 `dsh`），满足 `engines.dsh`（当前 `^0.4.0-rc.1`） | 决定第 3、5、7 节 |
 | 3 | 模型 provider、base URL、模型 id、key 的环境变量名？ | 复用操作员已有的 OpenAI/Anthropic 兼容网关 | 决定 `cordis.patch.yml` 的 `llm-pi-ai` |
 | 4 | 代码托管平台？ | GitHub（本原型唯一开箱即用） | 非 GitHub 见第 12 节，必须停 |
 | 5 | 仓库 `owner/name`？ | 操作员指定 | 填 `source:github` 与 prepare |
@@ -67,12 +67,12 @@ lsof -nP -iTCP:<PORT> -sTCP:LISTEN 2>/dev/null | head -3
 | tmux | 任意可用版本 | 安装 |
 | Python | ≥ 3.8 | 安装；服务脚本是 Python |
 | gh | ≥ 2.48 | 安装 |
-| DSH | 满足 `engines.dsh`（当前 `^0.3.0-rc.3`，例如 Desktop CLI 0.3.0-rc.4） | 第 3 节；使用已安装的 CLI，不安装全局命令 |
+| DSH | 满足 `engines.dsh`（当前 `^0.4.0-rc.1`，例如 Desktop CLI 0.4.0-rc.1） | 第 3 节；使用已安装的 CLI，不安装全局命令 |
 | lark-cli | 官方版，有 `config`/`auth` 子命令 | 第 3 节；沙箱内置副本不算 |
 | 已有 profile | **`<DSH_HOME>/profiles/<PROFILE>` 目录存在**时只升级，不重建；插件行只是辅助探测 | 读 006 Upgrade，只改 `cordis.patch.yml` |
 | Unix 服务环境 | `python3 -c 'import fcntl'` 成功、`ps --version` 可用 | 原生 Windows 不支持，改用 WSL2（第 3 节） |
 
-> **版本注意**：本 checkout 已适配 DSH 0.3.0，要求 `engines.dsh` 为 `^0.3.0-rc.3`；0.2.1 系列不再兼容。安装前先用 `dsh --version` 确认现有 CLI 版本。
+> **版本注意**：本 checkout 已适配 DSH 0.4.0-rc.1，要求 `engines.dsh` 为 `^0.4.0-rc.1`；0.3.0 及更早版本不再兼容。安装前先用 `dsh --version` 确认现有 CLI 版本。
 
 ## 3. 版本与依赖
 
@@ -126,7 +126,7 @@ fi
 使用操作员环境中已经安装好的 `dsh`（例如通过 DeepSeek Harness Desktop 安装的命令行工具）：
 
 ```sh
-dsh --version   # 应满足 package.json 的 engines.dsh（当前 ^0.3.0-rc.3，例如 0.3.0-rc.4）
+dsh --version   # 应满足 package.json 的 engines.dsh（当前 ^0.4.0-rc.1，例如 0.4.0-rc.1）
 ```
 
 如果 `dsh` 不在 `PATH`，用现有安装的绝对路径调用它；本手册不执行 `npm install -g`，也不写入用户级命令目录。
@@ -227,7 +227,7 @@ chmod +x .local/bin/lark-bot
 本手册用 `<REPO_DIR>` 表示 dsh-superagent 的 checkout 根目录（里面有 `package.json` 和 `scripts/`）。
 
 ```sh
-dsh --version   # 0.3.0-rc.3 或更高（满足 engines.dsh）
+dsh --version   # 0.4.0-rc.1 或更高（满足 engines.dsh）
 cd <REPO_DIR>
 pnpm install
 pnpm build
@@ -436,7 +436,7 @@ curl -s -X PUT -H 'x-orchestrator-request: 1' -H 'content-type: application/json
 | `The bot lark-cli does not work` | 检查 `lark-bot config show` / `auth status` |
 | Ticket 失败在 prepare | 手工执行 `executor.prepare`；检查 clone、ref、worktree 路径 |
 | 模型调用失败 / 轮换 key 后仍用旧值 | 检查 DSH 凭据存储 `$DSH_HOME/.credentials.yaml` 中 `apiKeyEnv` 引用的值（或操作员进程环境）；更新后重启服务 |
-| `worker` 报 `AggregateError: Stopping the background work` | 服务使用的 DSH 版本过旧；升级到 `engines.dsh` 范围内的 0.3.0-rc.3+ |
+| `worker` 报 `AggregateError: Stopping the background work` | 服务使用的 DSH 版本过旧；升级到 `engines.dsh` 范围内的 0.4.0-rc.1+ |
 | `status` 退出 2 | 某部件报错，重启不修；看 `errors` 的部件和 detail |
 | `status` 退出 3 | setup 等待；看 `setup` |
 | `status` 显示 `pids: []` 但面板能开 | 桌面版进程名 `DeepSeek Harness`；本仓库脚本已允许 `DeepSeek`，旧 checkout 需补或使用包含该修复的 checkout |
@@ -643,7 +643,7 @@ dsh plugin --profile superagent add "link:/root/dsh-superagent"
 
 | 项目 | 结果 | 备注 |
 | --- | --- | --- |
-| 本机 macOS 实配 | 通过（旧版记录） | 曾用 0.2.1-rc.3 + 旧包装脚本完成 GitHub Source 验证；当前 0.3.0-rc.4 适配后待重新配置账号并复验。 |
-| Docker `debian:latest` 机械步骤（可选） | 历史记录 | 旧版验证使用 Node 22.23.5 / DSH 0.2.1-rc.3；当前 0.3.0 适配后未重跑。其他主机需操作员确认后才执行。 |
+| 本机 macOS 实配 | 通过（旧版记录） | 曾用 0.2.1-rc.3 + 旧包装脚本完成 GitHub Source 验证；当前 0.4.0-rc.1 适配后待重新配置账号并复验。 |
+| Docker `debian:latest` 机械步骤（可选） | 历史记录 | 旧版验证使用 Node 22.23.5 / DSH 0.2.1-rc.3；当前 0.4.0-rc.1 适配后未重跑。其他主机需操作员确认后才执行。 |
 | Docker 端到端（GitHub/飞书登录、模型 key，可选） | 未覆盖 | 需要把 agent 的 gh token、飞书 App Secret、模型 token 注入容器；属于凭据操作，留给操作员在容器内完成，或在明确授权后补做。 |
 | 临时 `DSH_HOME` | 通过（容器内） | 容器使用 `/root/.dsh`，与宿主机隔离。 |

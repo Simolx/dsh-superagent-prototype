@@ -96,13 +96,15 @@ it('keeps a failed MR in the pending comment queue', async () => {
 })
 
 it('does not replay a subscribed thread history on its first poll', async () => {
-  const thread = { key: 'gitcode:issue:1', ref: { source: 'gitcode', id: 'issue:1' }, createdAt: '2026-12-10T00:00:00Z',
-    lastAt: '2026-12-10T01:00:00Z', subscriptions: [], pending: [], meta: {} }
+  const now = Date.now()
+  const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString()
+  const thread = { key: 'gitcode:issue:1', ref: { source: 'gitcode', id: 'issue:1' }, createdAt: at(-90),
+    lastAt: at(-60), subscriptions: [], pending: [], meta: {} }
   const { ctx, receive } = host({
     'notifications': { total: 0, list: [] },
     'repos/acme/widgets/issues/1/comments': [
-      { id: 1, body: 'old', user: { login: 'alice' }, created_at: '2026-12-10T00:30:00Z', updated_at: '2026-12-10T00:30:00Z' },
-      { id: 2, body: 'new', user: { login: 'alice' }, created_at: '2026-12-10T01:30:00Z', updated_at: '2026-12-10T01:30:00Z' },
+      { id: 1, body: 'old', user: { login: 'alice' }, created_at: at(-75), updated_at: at(-75) },
+      { id: 2, body: 'new', user: { login: 'alice' }, created_at: at(-30), updated_at: at(-30) },
     ],
   }, {}, [thread])
   await pollRound(ctx)
